@@ -12,10 +12,9 @@ const requiredJobs = {
   ATTRIBUTION: 'commit-attribution',
   DOCKER_BUILD: 'call-docker-build',
   CHROMIUM: 'chromium-e2e',
-  DEMO: 'demo-video',
 };
 
-test('the rollup requires every check and permits a skipped demo only outside PRs', () => {
+test('the rollup requires only attribution, Docker build, and Chromium to succeed', () => {
   const { on, jobs } = workflow();
   assert.deepEqual(on.merge_group.types, ['checks_requested']);
   for (const event of ['push', 'pull_request', 'merge_group']) {
@@ -28,42 +27,25 @@ test('the rollup requires every check and permits a skipped demo only outside PR
   assert.equal(rollup.if, 'always()');
   assert.deepEqual(new Set(rollup.needs), new Set(Object.values(requiredJobs)));
   const [step] = rollup.steps;
-  for (const [name, job] of Object.entries(requiredJobs)) {
-    assert.equal(step.env[name], '${{ needs.' + job + '.result }}');
-  }
+  assert.deepEqual(step.env, Object.fromEntries(Object.entries(requiredJobs).map(([name, job]) =>
+    [name, '${{ needs.' + job + '.result }}'])));
   const success = Object.fromEntries(Object.keys(requiredJobs).map((name) => [name, 'success']));
   const cases = [
-    ['pull_request', {}, 0],
-    ['pull_request', { DEMO: 'skipped' }, 1],
-    ['pull_request', { DEMO: 'failure' }, 1],
-    ['merge_group', { DEMO: 'skipped' }, 0],
-    ['push', { DEMO: 'skipped' }, 0],
-    ['push', { DEMO: 'failure' }, 1],
-    ...Object.keys(requiredJobs).filter((name) => name !== 'DEMO').flatMap((name) =>
+    [success, 0, 'all checks succeeded'],
+    ...Object.keys(requiredJobs).flatMap((name) =>
       ['failure', 'skipped', 'cancelled'].map((result) =>
-        ['merge_group', { [name]: result, DEMO: 'skipped' }, 1])),
+        [{ ...success, [name]: result }, 1, `${name} is ${result}`])),
   ];
-  for (const [event, results, status] of cases) {
-    const run = spawnSync('bash', ['-ec', step.run], {
-      env: { ...process.env, EVENT_NAME: event, ...success, ...results },
-      encoding: 'utf8',
-    });
-    assert.equal(run.status, status, run.stdout + run.stderr);
+  for (const [env, status, label] of cases) {
+    const run = spawnSync('bash', ['-ec', step.run], { env, encoding: 'utf8' });
+    assert.equal(run.status, status, `${label}\n${run.stdout}${run.stderr}`);
   }
 });
 
-test('same-repo PRs record and attach the demo with job-scoped write permissions', () => {
+test('demo recording and attachment are local PR steps', () => {
   const { jobs } = workflow();
-  const demo = jobs['demo-video'];
-  assert.match(demo.if, /github\.event_name == 'pull_request'/);
-  assert.match(demo.if, /head\.repo\.full_name == github\.repository/);
-  assert.deepEqual(demo.permissions, { contents: 'write', 'pull-requests': 'write' });
-  const recordIndex = demo.steps.findIndex(({ run }) => run === 'bash script/ci/record_demo.sh');
-  const uploadIndex = demo.steps.findIndex(({ uses }) => uses?.startsWith('actions/upload-artifact@'));
-  const attachIndex = demo.steps.findIndex(({ run }) => run === 'bash script/ci/post_demo.sh');
-  assert.ok(recordIndex >= 0 && uploadIndex > recordIndex && attachIndex > uploadIndex);
-  assert.match(demo.steps[uploadIndex].with.path, /\.demo-artifacts\/demo\.mp4/);
-  assert.match(demo.steps[uploadIndex].with.path, /\.demo-artifacts\/demo\.gif/);
+  assert.ok(!Object.hasOwn(jobs, 'demo-video'), 'CI must not have a demo-video job');
+  assert.doesNotMatch(JSON.stringify(jobs), /record_demo\.sh|post_demo\.sh|DEMO_VIDEO_TOKEN/);
 });
 
 test('version tags release and publish the runtime image after the rollup', () => {
