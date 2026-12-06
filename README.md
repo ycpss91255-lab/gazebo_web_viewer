@@ -63,9 +63,11 @@ Assign each viewer a distinct `SERVE_PORT`. For separate Gazebo worlds, also ass
 
 ## CI and releases
 
-Every PR and merge-queue run renders the real Harmonic `shapes.sdf` world in headless Chromium with software WebGL. Same-repository PRs attach a ten-second MP4 in the PR and retain both the MP4 and GIF as workflow artifacts. Fork PRs need a same-repository branch from a maintainer to satisfy the video check.
+Every PR and merge-queue run renders the real Harmonic `shapes.sdf` world in headless Chromium with software WebGL.
 
-Use `bash script/ci/record_demo.sh` to generate and verify both files locally in `.demo-artifacts/`. A release tag such as `v1.2.3` runs the same CI, creates a GitHub Release, and publishes the runtime image as `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3`.
+Before submitting a PR, run `bash script/ci/record_demo.sh` locally to generate and verify the MP4 and GIF in `.demo-artifacts/`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
+
+A release tag such as `v1.2.3` runs the same CI, creates a GitHub Release, and publishes the runtime image as `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3`.
 
 ## Development and tests
 

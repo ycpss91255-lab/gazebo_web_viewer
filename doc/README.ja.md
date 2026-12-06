@@ -55,9 +55,11 @@ URDF のメッシュがパッケージにある場合は、パッケージの親
 
 ## CI とリリース
 
-各 PR とマージキューでは、ヘッドレス Chromium のソフトウェア WebGL で Harmonic の `shapes.sdf` を描画します。同一リポジトリの PR には約 10 秒の MP4 を添付し、ワークフローの成果物として MP4 と GIF を保存します。フォークからの PR が動画チェックを通過するには、メンテナーが同一リポジトリ内にブランチを作成する必要があります。
+各 PR とマージキューでは、ヘッドレス Chromium のソフトウェア WebGL で Harmonic の `shapes.sdf` を描画します。
 
-`bash script/ci/record_demo.sh` を実行すると、ローカルの `.demo-artifacts/` に両方のファイルを生成して検証できます。`v1.2.3` などのリリースタグでは同じ CI を実行し、GitHub Release を作成して、`ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` を公開します。
+PR を提出する前に、ローカルで `bash script/ci/record_demo.sh` を実行し、`.demo-artifacts/` に MP4 と GIF を生成して検証します。`gh pr create --attach .demo-artifacts/demo.mp4` または `gh pr edit <number> --attach .demo-artifacts/demo.mp4` で MP4 を添付します。
+
+`v1.2.3` などのリリースタグでは同じ CI を実行し、GitHub Release を作成して、`ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` を公開します。
 
 ## 開発とテスト
 

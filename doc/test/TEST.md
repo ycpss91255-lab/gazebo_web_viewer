@@ -15,9 +15,9 @@ The E2E script builds the viewer and Gazebo fixture, starts them using host netw
 
 Run `node --test test/ci/workflow.test.mjs` after `npm ci` to exercise the CI rollup and tag-release gates locally.
 
-The `chromium-e2e` job runs on pull requests, merge groups, pushes, and manual runs. Its failure artifact contains output from the Chromium assertions and Gazebo and viewer container logs. `ci-rollup` requires the build, attribution, and Chromium jobs to succeed. It also requires a successful `demo-video` job on PRs. A skipped video is accepted on other events. Fork PRs skip the upload job and require a maintainer branch in the main repository to satisfy the video check.
+The `chromium-e2e` job runs on pull requests, merge groups, pushes, and manual runs. Its failure artifact contains output from the Chromium assertions and Gazebo and viewer container logs. `ci-rollup` requires the build, attribution, and Chromium jobs to succeed.
 
-Run `bash script/ci/record_demo.sh` to reuse the E2E producer and browser for recording. It waits for a rendered scene, moves the camera, and checks that the scene is still ready. FFmpeg encodes the last ten seconds to a 640-pixel-wide H.264 MP4 and a 10 fps GIF. The script checks duration and distinct decoded frames and enforces limits of 9.5 MB and 5 MB, respectively. It uses local FFmpeg and ffprobe when available and otherwise uses the pinned encoder container. Successful runs leave `.demo-artifacts/demo.mp4` and `.demo-artifacts/demo.gif`.
+Before submitting a PR, run `bash script/ci/record_demo.sh` locally to reuse the E2E producer and browser for recording. It waits for a rendered scene, moves the camera, and checks that the scene is still ready. FFmpeg encodes the last ten seconds to a 640-pixel-wide H.264 MP4 and a 10 fps GIF. The script checks duration and distinct decoded frames and enforces limits of 9.5 MB and 5 MB, respectively. It uses local FFmpeg and ffprobe when available and otherwise uses the pinned encoder container. Successful runs leave `.demo-artifacts/demo.mp4` and `.demo-artifacts/demo.gif`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
 
 After the rollup succeeds on a version tag, `call-release` creates the GitHub Release and `publish-image` builds and publishes the versioned runtime.
 

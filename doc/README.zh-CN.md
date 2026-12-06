@@ -55,9 +55,11 @@ docker run --rm --init --network host gazebo-web-viewer:local
 
 ## CI 与发布
 
-每个 PR 和合并队列都会使用 headless Chromium 的软件 WebGL 绘制 Harmonic 的 `shapes.sdf` 场景。同仓库的 PR 会直接附上约十秒的 MP4，工作流也会保留 MP4 和 GIF。来自 fork 的 PR 需要维护者创建同仓库的分支，才能通过视频检查。
+每个 PR 和合并队列都会使用 headless Chromium 的软件 WebGL 绘制 Harmonic 的 `shapes.sdf` 场景。
 
-运行 `bash script/ci/record_demo.sh` 可在本地生成并验证 `.demo-artifacts/` 中的两个文件。像 `v1.2.3` 的发布标签会运行相同的 CI、创建 GitHub Release，并发布 `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` 镜像。
+提交 PR 前，请先在本地运行 `bash script/ci/record_demo.sh`，在 `.demo-artifacts/` 中生成并验证 MP4 和 GIF。使用 `gh pr create --attach .demo-artifacts/demo.mp4` 或 `gh pr edit <number> --attach .demo-artifacts/demo.mp4` 附上 MP4。
+
+像 `v1.2.3` 的发布标签会运行相同的 CI、创建 GitHub Release，并发布 `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` 镜像。
 
 ## 开发与测试
 

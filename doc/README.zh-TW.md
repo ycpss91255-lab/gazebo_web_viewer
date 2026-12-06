@@ -55,9 +55,11 @@ docker run --rm --init --network host gazebo-web-viewer:local
 
 ## CI 與發行
 
-每個 PR 和 merge queue 都會用 headless Chromium 的軟體 WebGL 繪製 Harmonic 的 `shapes.sdf` 場景。同儲存庫的 PR 會直接附上約十秒的 MP4，工作流程也會保留 MP4 和 GIF。來自 fork 的 PR 須由維護者建立同儲存庫的分支，才能通過影片檢查。
+每個 PR 和 merge queue 都會用 headless Chromium 的軟體 WebGL 繪製 Harmonic 的 `shapes.sdf` 場景。
 
-執行 `bash script/ci/record_demo.sh` 可在本機產生並驗證 `.demo-artifacts/` 中的兩個檔案。像 `v1.2.3` 的發行標籤會執行相同的 CI、建立 GitHub Release，並發布 `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` 映像。
+送出 PR 前，請先在本機執行 `bash script/ci/record_demo.sh`，在 `.demo-artifacts/` 產生並驗證 MP4 和 GIF。使用 `gh pr create --attach .demo-artifacts/demo.mp4` 或 `gh pr edit <number> --attach .demo-artifacts/demo.mp4` 附上 MP4。
+
+像 `v1.2.3` 的發行標籤會執行相同的 CI、建立 GitHub Release，並發布 `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` 映像。
 
 ## 開發與測試
 
