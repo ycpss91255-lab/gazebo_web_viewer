@@ -1,0 +1,13 @@
+{
+  "name": "@gazebo-web-viewer/gz-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.js",
+  "dependencies": {
+    "@babel/runtime": "7.28.4",
+    "fast-xml-parser": "5.12.1",
+    "gzweb": "3.0.2",
+    "protobufjs": "7.6.6"
+  }
+}
