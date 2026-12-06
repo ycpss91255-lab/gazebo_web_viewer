@@ -1,0 +1,28 @@
+{
+  "name": "gazebo-web-viewer",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/gz-core",
+    "apps/scene-only"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @gazebo-web-viewer/scene-only",
+    "build": "npm run build -w @gazebo-web-viewer/scene-only",
+    "test": "node --test packages/gz-core/test/*.test.js"
+  },
+  "dependencies": {
+    "serve": "14.2.8",
+    "yaml": "2.9.1"
+  },
+  "devDependencies": {
+    "playwright": "1.52.0",
+    "pngjs": "7.0.0"
+  },
+  "overrides": {
+    "gzweb": {
+      "protobufjs": "7.6.6",
+      "fast-xml-parser": "5.12.1"
+    }
+  }
+}

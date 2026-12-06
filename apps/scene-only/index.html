@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Gazebo Web Viewer</title>
+  <style>
+    body { margin: 0; background: #20252b; color: #fff; font: 16px system-ui, sans-serif; }
+    #scene { position: fixed; inset: 0; }
+    #scene canvas { display: block; }
+    #status { position: fixed; top: 1rem; left: 1rem; max-width: calc(100% - 4rem);
+      padding: .65rem .9rem; border-radius: .4rem; background: #14181ef0; }
+  </style>
+</head>
+<body>
+  <main id="scene" aria-label="Gazebo scene"></main>
+  <div id="status" role="status"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

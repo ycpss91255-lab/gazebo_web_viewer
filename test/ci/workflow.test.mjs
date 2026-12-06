@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { parse } from 'yaml';
+
+function workflow() {
+  return parse(readFileSync(new URL('../../.github/workflows/main.yaml', import.meta.url), 'utf8'));
+}
+
+const requiredJobs = {
+  ATTRIBUTION: 'commit-attribution',
+  DOCKER_BUILD: 'call-docker-build',
+  CHROMIUM: 'chromium-e2e',
+};
+
+test('the rollup requires only attribution, Docker build, and Chromium to succeed', () => {
+  const { on, jobs } = workflow();
+  assert.deepEqual(on.merge_group.types, ['checks_requested']);
+  for (const event of ['push', 'pull_request', 'merge_group']) {
+    assert.equal(on[event]?.paths, undefined);
+    assert.equal(on[event]?.['paths-ignore'], undefined);
+  }
+  assert.equal(on.schedule, undefined);
+  assert.equal(jobs['call-docker-build'].with.merge_group_same_repo, 'true');
+  const rollup = jobs['ci-rollup'];
+  assert.equal(rollup.if, 'always()');
+  assert.deepEqual(new Set(rollup.needs), new Set(Object.values(requiredJobs)));
+  const [step] = rollup.steps;
+  assert.deepEqual(step.env, Object.fromEntries(Object.entries(requiredJobs).map(([name, job]) =>
+    [name, '${{ needs.' + job + '.result }}'])));
+  const success = Object.fromEntries(Object.keys(requiredJobs).map((name) => [name, 'success']));
+  const cases = [
+    [success, 0, 'all checks succeeded'],
+    ...Object.keys(requiredJobs).flatMap((name) =>
+      ['failure', 'skipped', 'cancelled'].map((result) =>
+        [{ ...success, [name]: result }, 1, `${name} is ${result}`])),
+  ];
+  for (const [env, status, label] of cases) {
+    const run = spawnSync('bash', ['-ec', step.run], { env, encoding: 'utf8' });
+    assert.equal(run.status, status, `${label}\n${run.stdout}${run.stderr}`);
+  }
+});
+
+test('demo recording and attachment are local PR steps', () => {
+  const { jobs } = workflow();
+  assert.ok(!Object.hasOwn(jobs, 'demo-video'), 'CI must not have a demo-video job');
+  assert.doesNotMatch(JSON.stringify(jobs), /record_demo\.sh|post_demo\.sh|DEMO_VIDEO_TOKEN/);
+});
+
+test('version tags release and publish the runtime image after the rollup', () => {
+  const { on, jobs } = workflow();
+  assert.equal(on.push.tags.length, 2);
+  assert.deepEqual(jobs['call-release'].needs, ['ci-rollup']);
+  assert.match(jobs['call-release'].uses, /release-worker\.yaml@v0\.43\.0-rc9$/);
+  const publish = jobs['publish-image'];
+  assert.deepEqual(publish.needs, ['ci-rollup', 'call-release']);
+  assert.match(publish.if, /refs\/tags\//);
+  assert.equal(publish.permissions.packages, 'write');
+  const build = publish.steps.find(({ uses }) => uses?.startsWith('docker/build-push-action@'));
+  assert.equal(build.with.target, 'runtime');
+  assert.equal(build.with.push, true);
+  assert.match(build.with.tags, /^ghcr\.io\/ycpss91255-lab\/gazebo_web_viewer:/);
+});
+
+test('release versions accept version tags and reject malformed tags', () => {
+  for (const [tag, version] of [
+    ['v1.2.3', '1.2.3'],
+    ['v1.2.3-rc.1', '1.2.3-rc.1'],
+    ['main', null],
+    ['1.2.3', null],
+    ['v1.2.3-!', null],
+  ]) {
+    const script = new URL('../../script/ci/release_version.sh', import.meta.url);
+    const run = spawnSync('bash', [script.pathname], {
+      env: { ...process.env, GITHUB_REF_NAME: tag },
+      encoding: 'utf8',
+    });
+    assert.equal(run.status, version === null ? 1 : 0, run.stderr);
+    if (version === null) {
+      assert.match(run.stderr, /Expected a release tag/);
+    } else {
+      assert.equal(run.stdout.trim(), version);
+    }
+  }
+});
