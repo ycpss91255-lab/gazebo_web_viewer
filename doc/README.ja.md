@@ -1,0 +1,64 @@
+# Gazebo Web Viewer
+
+[English](../README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+
+Gazebo Harmonic 用のブラウザービューアーです。ページを開くと自動で接続します。コンテナーが静的ファイルを配信し、ブラウザー上で gzweb が WebGL を使ってシーンを描画します。
+
+## 仕組み
+
+```mermaid
+flowchart LR
+    B[ブラウザー] -->|HTTP :5173| A[静的 scene-only アプリ]
+    B <-->|ws://host:9002| W[Gazebo WebsocketServer]
+    W <-->|Gazebo Transport| S[Gazebo Harmonic]
+```
+
+ブラウザーがシーン、アセット、姿勢の更新を直接受信します。ページに接続状態が表示され、再接続は最大 16 秒の指数バックオフで行われます。ビューアーコンテナーに GPU は不要です。
+
+## クイックスタート
+
+1. ROS 2 Jazzy 環境に `ros-jazzy-gz-launch-vendor` をインストールします。ROS 環境を読み込んだ別々の端末で `gz sim -s -r shapes.sdf` と `gz launch viewer.gzlaunch` を実行します。起動ファイルは[英語版](../README.md#quick-start)にあります。コンテナーで Gazebo を動かす場合は host ネットワークを使い、両方のプロセスに同じ `GZ_PARTITION` を指定します。
+2. このリポジトリでビューアーをビルドして起動します。
+
+```bash
+docker build --target runtime -t gazebo-web-viewer:local .
+docker run --rm --init --network host gazebo-web-viewer:local
+```
+
+3. `http://127.0.0.1:5173` を開きます。別の端末からはビューアーホストの HTTP アドレスを使い、ブラウザーから到達できる WebSocket ホストを設定します。
+
+URDF のメッシュがパッケージにある場合は、パッケージの親ディレクトリーを両方の Gazebo プロセスの `GZ_SIM_RESOURCE_PATH` に追加します。これにより WebsocketServer が `model://` アセットを配信できます。
+
+## 設定
+
+| 環境変数 | デフォルト | 設定できる値 |
+| --- | --- | --- |
+| `GZ_WS_HOST` | `127.0.0.1` | WebSocket のホスト名または IPv4 アドレス。文字は `A-Za-z0-9.-` |
+| `GZ_WS_PORT` | `9002` | 先頭にゼロが付かない 1–65535 の整数 |
+| `GZ_WS_AUTH_KEY` | 空文字列 | 任意のサーバー認証キー。文字は `A-Za-z0-9._~-` |
+| `SERVE_PORT` | `5173` | 上記と同じポート番号、または `tcp://<host>:<port>` |
+
+[設定例](../config/host.yaml.example)を `config/host.yaml` にコピーすると、コンテナー内の `/etc/host.yaml` に読み取り専用でマウントできます。空でない `network.public_ip` が `GZ_WS_HOST` より優先されます。ポートは環境変数で設定します。無効な値の場合は終了コード 1 で終了します。
+
+起動時に毎回、元のテンプレートから公開用 JS を生成します。ページを取得できる利用者は設定したキーも読み取れます。本番ビルドは、リンクによる接続先変更を防ぐため、URL クエリーを無視します。Vite 開発サーバーでは `host`、`port`、`authKey` を指定できます。
+
+## 複数インスタンス
+
+ビューアーごとに異なる `SERVE_PORT` を設定します。Gazebo インスタンスごとに WebSocket ポートと `GZ_PARTITION` を分け、それぞれのビューアーに対応する接続先を設定します。base の Compose を使う場合は、各 `setup.local.toml` の `[project].name` も分けます。
+
+## 互換性
+
+| シミュレーター | Web クライアント | 状態 |
+| --- | --- | --- |
+| ROS 2 Jazzy / Gazebo Harmonic（gz-sim 8、gz-launch 7） | gzweb 3.0.2、WebGL 対応 Chromium | 確認済み |
+| 他の Gazebo リリース | gzweb 3.0.2 | 未検証 |
+
+## CI とリリース
+
+各 PR とマージキューでは、ヘッドレス Chromium のソフトウェア WebGL で Harmonic の `shapes.sdf` を描画します。同一リポジトリの PR には約 10 秒の MP4 を添付し、ワークフローの成果物として MP4 と GIF を保存します。フォークからの PR が動画チェックを通過するには、メンテナーが同一リポジトリ内にブランチを作成する必要があります。
+
+`bash script/ci/record_demo.sh` を実行すると、ローカルの `.demo-artifacts/` に両方のファイルを生成して検証できます。`v1.2.3` などのリリースタグでは同じ CI を実行し、GitHub Release を作成して、`ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` を公開します。
+
+## 開発とテスト
+
+Node.js 24 と npm 11 を使います。`npm ci`、`npm run dev`、`npm run build` を実行できます。[テスト](test/TEST.md)、[変更履歴](changelog/CHANGELOG.md)、[組織設定](ORG_SETUP.md)も参照してください。

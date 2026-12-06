@@ -1,0 +1,36 @@
+# Tests
+
+| Suite | Command | Coverage |
+| --- | --- | --- |
+| Core unit | `npm test` | Default and explicit targets, port/host/key validation, error messages |
+| Entrypoint and bundle | `docker build --target devel-test .` | Bats checks invalid values, repeated rendering, host-file precedence, and the absence of the dev query override in the built bundle |
+| Image smoke | `docker build --target runtime-test .` | Starts the production entrypoint and static server, then fetches the app index and rendered JS |
+| Harmonic browser E2E | `bash script/ci/e2e.sh` | Real `shapes.sdf` over gz-launch, automatic connection, painted canvas, zero browser errors, and ignored query overrides |
+
+`main.yaml` runs the two image test stages through base's build worker. If the local `test-tools:v0.43.0-rc9` image is absent, pass `--build-arg TEST_TOOLS_IMAGE=ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9` to the `devel-test` build. To run Bats directly, run `npm ci` and `npm run build` first, then `bats test/bats/entrypoint.bats`.
+
+The E2E script builds the viewer and Gazebo fixture, starts them using host networking with an isolated `GZ_PARTITION`, and uses Playwright 1.52.0's Chromium with software WebGL. It removes the two containers on exit and prints their logs if a check fails. For prebuilt images use `VIEWER_RUNTIME_IMAGE` and `VIEWER_PRODUCER_IMAGE`. Use `E2E_WS_PORT` or `E2E_SERVE_PORT` to override the randomly selected ports.
+
+## CI, evidence, and releases
+
+Run `node --test test/ci/workflow.test.mjs` after `npm ci` to exercise the CI rollup and tag-release gates locally.
+
+The `chromium-e2e` job runs on pull requests, merge groups, pushes, and manual runs. Its failure artifact contains output from the Chromium assertions and Gazebo and viewer container logs. `ci-rollup` requires the build, attribution, and Chromium jobs to succeed. It also requires a successful `demo-video` job on PRs. A skipped video is accepted on other events. Fork PRs skip the upload job and require a maintainer branch in the main repository to satisfy the video check.
+
+Run `bash script/ci/record_demo.sh` to reuse the E2E producer and browser for recording. It waits for a rendered scene, moves the camera, and checks that the scene is still ready. FFmpeg encodes the last ten seconds to a 640-pixel-wide H.264 MP4 and a 10 fps GIF. The script checks duration and distinct decoded frames and enforces limits of 9.5 MB and 5 MB, respectively. It uses local FFmpeg and ffprobe when available and otherwise uses the pinned encoder container. Successful runs leave `.demo-artifacts/demo.mp4` and `.demo-artifacts/demo.gif`.
+
+After the rollup succeeds on a version tag, `call-release` creates the GitHub Release and `publish-image` builds and publishes the versioned runtime.
+
+## Dependency audit
+
+All five originally flagged packages contribute code to the browser bundle, as checked with a local Vite source map. The source map is an audit aid and stays out of the shipped build.
+
+| Package | Reachability in the viewer | Disposition |
+| --- | --- | --- |
+| `gzweb` | Direct scene and WebSocket entry point | Kept at 3.0.2. The remaining audit entry follows its particle dependency. |
+| `protobufjs` | Parses schema text and decodes messages received over the configured WebSocket | Overridden to 7.6.6. The Harmonic browser test exercises schema parsing and scene decoding. |
+| `fast-xml-parser` | Present through gzweb's SDF XML loaders. The normal scene path constructs objects from decoded protobuf messages. | Overridden to 5.12.1. Unit coverage verifies the parser's SDF attributes and entity handling. |
+| `three-nebula` | The gzweb scene constructs the particle engine, including its ID helper | Kept at 10.0.3. The remaining audit entry follows its UUID dependency. |
+| `uuid` | The bundled particle ID helper calls the legacy `uuid/v1` entry point without arguments | Kept at 3.4.0. The reported buffer advisory concerns v3/v5/v6, and that path is absent from the bundle. Modern UUID releases remove the legacy import used by three-nebula. |
+
+`npm audit --omit=dev` reports three moderate entries for the remaining dependency chain.
