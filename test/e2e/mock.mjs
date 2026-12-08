@@ -23,9 +23,15 @@ try {
     message Pose_V { repeated string pose = 1; }`);
   const sockets = [];
   let sendUpdate;
+  if (mode === 'timeout') {
+    const time = new Date('2026-01-01T00:00:00Z');
+    await page.clock.install({ time });
+    await page.clock.pauseAt(new Date(time.getTime() + 1000));
+  }
   await page.routeWebSocket('**/*', (socket) => {
     sockets.push(socket.url());
     socket.onMessage((message) => {
+      if (mode === 'timeout') return;
       const [op, topic, , key] = message.toString().split(',');
       if (op === 'auth' && key === 'wrong-key') socket.send(Buffer.from('invalid'));
       if (op === 'protos') socket.send(protos);
@@ -48,7 +54,14 @@ try {
   await page.goto(`http://127.0.0.1:${servePort}/?host=invalid.example&port=1`);
   const waitFor = (name, timeout) => page.locator(`#status[data-status="${name}"]`)
     .waitFor({ state: 'attached', timeout });
-  if (mode === 'auth') {
+  if (mode === 'timeout') {
+    assert.equal(await status.textContent(), `Connecting to 127.0.0.1:${wsPort}…`);
+    await page.clock.fastForward(19999);
+    assert.equal(await status.getAttribute('data-status'), 'connecting');
+    await page.clock.fastForward(1);
+    assert.equal(await status.getAttribute('data-status'), 'disconnected', 'silent handshake must time out at 20 s');
+    assert.equal(await status.textContent(), 'Timed out waiting for Gazebo. Retrying in 1 s…');
+  } else if (mode === 'auth') {
     await waitFor('auth-rejected', 6000);
     assert.equal(await status.textContent(), 'Authentication rejected');
     await setTimeout(21000);
