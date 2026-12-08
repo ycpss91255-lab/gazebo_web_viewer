@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-gz-core のシーンをページ内のパネルに表示します。Gazebo WebsocketServer を起動し、リポジトリのルートでビルドして実行します。
+gz-core のシーンをページ内のパネルに表示します。[クイックスタート](../../README.md#quick-start)に従って、市松模様の振り子ワールドと Gazebo WebsocketServer を起動し、リポジトリのルートでビルドして実行します。
 
 ```sh
 docker build --target example -t gazebo-web-viewer:example .

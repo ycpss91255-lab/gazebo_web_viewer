@@ -26,7 +26,7 @@ flowchart LR
 
 ## クイックスタート
 
-1. ROS 2 Jazzy 環境に `ros-jazzy-gz-launch-vendor` をインストールします。ROS 環境を読み込んだ別々の端末で `gz sim -s -r shapes.sdf` と `gz launch viewer.gzlaunch` を実行します。起動ファイルは[英語版](../README.md#quick-start)にあります。コンテナーで Gazebo を動かす場合は host ネットワークを使い、両方のプロセスに同じ `GZ_PARTITION` を指定します。
+1. ROS 2 Jazzy 環境に `ros-jazzy-gz-launch-vendor` をインストールします。リポジトリのルートで `python3 test/e2e/render_world.py > /tmp/viewer-pendulum.sdf` を実行して市松模様のワールドを生成します。ROS 環境を読み込んだ別々の端末で `gz sim -s -r /tmp/viewer-pendulum.sdf` と `gz launch viewer.gzlaunch` を実行します。起動ファイルは[英語版](../README.md#quick-start)にあります。コンテナーで Gazebo を動かす場合は host ネットワークを使い、両方のプロセスに同じ `GZ_PARTITION` を指定します。
 2. このリポジトリでビューアーをビルドして起動します。
 
 ```bash
@@ -119,7 +119,7 @@ bash script/ci/e2e.sh
 
 ## CI とリリース
 
-各 PR とマージキューでは、ヘッドレス Chromium のソフトウェア WebGL で Harmonic の `shapes.sdf` を描画します。
+各 PR とマージキューでは、ヘッドレス Chromium のソフトウェア WebGL で Harmonic の `pendulum.sdf` を描画します。
 
 ユーザーから見える動作を変更する PR では、ローカルで `bash script/ci/record_demo.sh` を実行し、`.demo-artifacts/` に MP4 と GIF を生成して検証します。`gh pr create --attach .demo-artifacts/demo.mp4` または `gh pr edit <number> --attach .demo-artifacts/demo.mp4` で MP4 を添付します。
 

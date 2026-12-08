@@ -26,7 +26,7 @@ For the image stages and simulator integration, see the [viewer architecture dec
 
 ## Quick start
 
-1. Run Gazebo Harmonic with ROS 2 Jazzy and the `ros-jazzy-gz-launch-vendor` package. In separate terminals with the ROS environment sourced, run `gz sim -s -r shapes.sdf` and `gz launch viewer.gzlaunch` using the file below. For a containerized producer, use host networking and give both processes the same `GZ_PARTITION`.
+1. Run Gazebo Harmonic with ROS 2 Jazzy and the `ros-jazzy-gz-launch-vendor` package. In separate terminals with the ROS environment sourced, generate the checkerboard world from the repository root with `python3 test/e2e/render_world.py > /tmp/viewer-pendulum.sdf`, then run `gz sim -s -r /tmp/viewer-pendulum.sdf` and `gz launch viewer.gzlaunch` using the file below. For a containerized producer, use host networking and give both processes the same `GZ_PARTITION`.
 2. Start the viewer from this repository.
 
 ```bash
@@ -127,7 +127,7 @@ The embedded-site example renders the scene inside a page panel and defaults to 
 
 ## CI and releases
 
-Every PR and merge-queue run renders the real Harmonic `shapes.sdf` world in headless Chromium with software WebGL.
+Every PR and merge-queue run renders the real Harmonic `pendulum.sdf` world in headless Chromium with software WebGL.
 
 For a PR that changes user-visible behavior, run `bash script/ci/record_demo.sh` locally to generate and verify the MP4 and GIF in `.demo-artifacts/`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
 

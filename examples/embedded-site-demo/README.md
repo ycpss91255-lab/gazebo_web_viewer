@@ -2,7 +2,7 @@
 
 [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-The example page mounts the same gz-core scene client inside a panel. With a Gazebo WebsocketServer running, build and serve the example from the repository root.
+The example page mounts the same gz-core scene client inside a panel. Start the checkerboard pendulum and its Gazebo WebsocketServer using the [quick start](../../README.md#quick-start). Build and serve the example from the repository root.
 
 ```sh
 docker build --target example -t gazebo-web-viewer:example .
