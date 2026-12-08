@@ -59,3 +59,21 @@ SH
   grep -Fq 'serve_parentage.sh' script/ci/runtime_boot_smoke.sh
   grep -Fq 'runtime_tools.sh' Dockerfile
 }
+
+@test "coverage registers shell scripts even when their commands never run" {
+  grep -Fq -- '--bash-parse-files-in-dirs=/src/script,/src/script/ci' script/ci/shell_coverage.sh
+}
+
+@test "template preparation requires all three config sentinels" {
+  mkdir -p "$BATS_TEST_TMPDIR/dist/assets"
+  bundle="$BATS_TEST_TMPDIR/dist/assets/viewer.js"
+  templates="$BATS_TEST_TMPDIR/templates"
+  printf '%s\n' '__GZ_VIEWER_HOST__' '__GZ_VIEWER_PORT__' > "$bundle"
+  run bash script/ci/prepare-dist.sh "$BATS_TEST_TMPDIR/dist" "$templates"
+  [ "$status" -eq 1 ]
+  [ ! -e "$templates/viewer.js.tmpl" ]
+  printf '%s\n' '__GZ_VIEWER_AUTH_KEY__' >> "$bundle"
+  run bash script/ci/prepare-dist.sh "$BATS_TEST_TMPDIR/dist" "$templates"
+  [ "$status" -eq 0 ]
+  cmp "$bundle" "$templates/viewer.js.tmpl"
+}
