@@ -20,6 +20,8 @@ runtime="viewer-runtime-$suffix"
 producer="viewer-producer-$suffix"
 
 capture_dir="${VIEWER_CAPTURE_DIR:-}"
+browser_image=mcr.microsoft.com/playwright:v1.52.0-noble
+capture_image=''
 pause_worker=''
 cleanup() {
   local status=$?
@@ -35,6 +37,7 @@ cleanup() {
   docker rm -f "$runtime" "$producer" >/dev/null 2>&1 || true
   if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then docker image rm "$runtime_image" >/dev/null 2>&1 || true; fi
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then docker image rm "$producer_image" >/dev/null 2>&1 || true; fi
+  if [[ -n "$capture_image" ]]; then docker image rm "$capture_image" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -48,11 +51,15 @@ producer_args=(--init --network host --name "$producer" --label "owner=${VIEWER_
   -e "GZ_PARTITION=viewer-$suffix" -e "ROS_DOMAIN_ID=$((1 + RANDOM % 101))" -e "GZ_WS_PORT=$ws_port")
 capture_mount=()
 if [[ -n "$capture_dir" ]]; then
+  capture_image="gazebo-web-viewer:capture-$suffix"
+  docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" \
+    --build-arg "BROWSER_IMAGE=$browser_image" -f test/e2e/capture.Dockerfile -t "$capture_image" test/e2e
+  browser_image="$capture_image"
   sim_source="$(realpath "${GAZEBO_SRC:-../gazebo}")"
   world="$sim_source/example/worlds/pendulum.sdf"
   test -f "$world"
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then
-    docker build --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
+    docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
       --target stream -t "$producer_image" "$sim_source"
   fi
   docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf \
@@ -92,12 +99,14 @@ docker run -d --init --network host --name "$runtime" --label "owner=${VIEWER_E2
 
 docker run --rm --init --network host --ipc host --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" "${capture_mount[@]}" \
   --mount "type=bind,source=$PWD,target=/input,readonly" \
-  mcr.microsoft.com/playwright:v1.52.0-noble bash -euc '
+  "$browser_image" bash -euc '
     mkdir /work
-    cp /input/package{,-lock}.json /input/test/e2e/scene.mjs /work/
+    cp /input/package{,-lock}.json /input/test/e2e/{scene,capture-demo}.mjs /work/
     cd /work
     npm ci --workspaces=false --no-audit --no-fund
-    if [[ -d /capture ]]; then set -- "$@" /capture; fi
+    if [[ -d /capture ]]; then
+      exec xvfb-run -a -s "-screen 0 800x600x24" node scene.mjs "$@" /capture
+    fi
     node scene.mjs "$@"
   ' bash "$serve_port" "$ws_port" "$live_picture"
 
