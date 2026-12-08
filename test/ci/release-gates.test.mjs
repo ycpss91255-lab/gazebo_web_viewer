@@ -209,6 +209,100 @@ for (const [name, ids, mutate] of [
       jobs['sneaky-publish'] = { uses: './.github/workflows/pub.yaml', secrets: 'inherit' };
     },
   ],
+  ...[
+    ['/usr/bin/gh', '/usr/bin/gh api -XPOST repos/o/r/releases'],
+    ['quoted bash command', 'bash -c "gh api -XPOST repos/o/r/releases"'],
+    ['quoted eval command', 'eval "gh api -XPOST repos/o/r/releases"'],
+    ['shell alias', 'alias g=gh; g api -XPOST repos/o/r/releases'],
+    ['curl release POST', 'curl -X POST https://api.github.com/repos/o/r/releases -d @b.json'],
+    ['curl release asset payload', 'curl --data-binary @asset https://uploads.github.com/repos/o/r/releases/1/assets'],
+  ].map(([form, run]) => [
+    `wrapped or alternate publisher detected via ${form}`,
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = { 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, steps: [{ run }] };
+    },
+  ]),
+  ...[
+    ['destructured repos', 'const {repos} = github.rest; await repos.createRelease({})'],
+    ['request route', "await github.request('POST /repos/o/r/releases')"],
+    ['bracket access', "await github.rest.repos['createRelease']({})"],
+  ].map(([form, script]) => [
+    `wrapped or alternate publisher detected via GitHub Script ${form}`,
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = {
+        'runs-on': 'ubuntu-latest',
+        permissions: { contents: 'read' },
+        steps: [{ uses: 'actions/github-script@v7', with: { script } }],
+      };
+    },
+  ]),
+  ...[
+    'gh api -XPOST repos/o/r/releases',
+    'gh api -X POST repos/o/r/releases',
+    'gh api --method=POST repos/o/r/releases',
+    'gh api repos/o/r/releases -f tag_name=v1.2.3',
+    'gh api repos/o/r/releases -F tag_name=v1.2.3',
+    'gh api repos/o/r/releases --field=tag_name=v1.2.3',
+    'gh api repos/o/r/releases --raw-field tag_name=v1.2.3',
+    'gh api repos/o/r/releases --input payload.json',
+    'gh api repos/o/r/deployments -XPOST',
+    'gh api -X GET --method POST repos/o/r/releases',
+    'gh api --method GET -XPOST repos/o/r',
+    'gh api "-XPOST" repos/o/r',
+    "gh api repos/o/r/releases '--raw-field' tag_name=v1.2.3",
+    'GH=gh; $GH api -XPOST repos/o/r/releases',
+    'gh api $(echo -XPOST) repos/o/r/releases',
+  ].map((run) => [
+    `API publisher detected via ${run}`,
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = { 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, steps: [{ run }] };
+    },
+  ]),
+  ['API publisher detected via PowerShell continuation',
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = {
+        'runs-on': 'windows-latest',
+        steps: [{ shell: 'pwsh', run: 'gh api `\n  -XPOST repos/o/r/releases' }],
+      };
+    },
+  ],
+  ['GitHub Script publisher detected via createRelease',
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = {
+        'runs-on': 'ubuntu-latest',
+        steps: [{
+          uses: 'actions/github-script@v7',
+          with: { script: 'await github.rest.repos.createRelease({ owner: "o", repo: "r", tag_name: "v1" })' },
+        }],
+      };
+    },
+  ],
+  ...['./.github/workflows/pub.yml', 'o/r/.github/workflows/pub.yaml@v1'].flatMap((uses) =>
+    ['inherit', { TOKEN: '${{ secrets.PUBLISH_TOKEN }}' }].map((secrets) => [
+      `reusable workflow publisher detected via ${uses} with ${secrets === 'inherit' ? 'inherited' : 'mapped'} secrets`,
+      ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+      ({ jobs }) => { jobs['sneaky-publish'] = { uses, secrets }; },
+    ])),
+  ...[
+    ['repository', (uses) => uses.replace('/base/', '/other/')],
+    ['tag', (uses) => uses.replace(/@.*/, '@v0.0.1')],
+    ['branch', (uses) => uses.replace(/@.*/, '@main')],
+  ].map(([part, replace]) => [
+    `release worker cannot change its ${part}`,
+    ['call-release-worker'],
+    ({ jobs }) => { jobs['call-release'].uses = replace(jobs['call-release'].uses); },
+  ]),
+  ['workflow drops the merge group trigger', ['merge-group-trigger'], ({ on }) => {
+    delete on.merge_group;
+  }],
+  ['workflow adds a schedule trigger', ['schedule-trigger'], ({ on }) => {
+    on.schedule = [{ cron: '0 0 * * *' }];
+  }],
   ...['example-boot', 'mock-browser', 'arm64-runtime', 'commit-attribution'].map((gate) => [
     `required work cannot be replaced with true in ${gate}`,
     ['gate-job-work-step-is-unconditional'],
@@ -236,6 +330,16 @@ test('read-only release and registry commands are allowed', (t) => {
     permissions: { contents: 'read' },
     steps: [
       { run: 'gh api -X GET repos/o/r/releases' },
+      { run: 'gh api -XPOST "--method=GET" repos/o/r/releases' },
+      { run: 'gh api repos/o/r/releases --header "X-Test: -XPOST"' },
+      { run: 'gh api repos/o/r/releases -- --input' },
+      { uses: 'actions/github-script@v7', with: { script: 'await github.rest.repos.getRelease({})' } },
+      { run: 'gh api repos/o/r/releases --method=GET -f per_page=10' },
+      { run: 'gh api repos/o/r/releases; printf "%s" --input' },
+      { run: 'bash -c "/usr/bin/gh api --method GET repos/o/r/releases"' },
+      { run: 'curl -X GET https://api.github.com/repos/o/r/releases -d @query.json' },
+      { run: 'curl -X POST https://example.org/repos/o/r/releases -d @b.json' },
+      { uses: 'actions/github-script@v7', with: { script: "await github.request('GET /repos/o/r/releases')" } },
       { run: 'regctl image digest registry.example/image' },
     ],
   };
