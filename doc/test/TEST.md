@@ -5,6 +5,8 @@
 | Core unit | `npm test` | Default and explicit targets, port/host/key validation, error messages |
 | Entrypoint and bundle | `docker build --target devel-test .` | Bats checks invalid values, repeated rendering, host-file precedence, and the absence of the dev query override in the built bundle |
 | Image smoke | `docker build --target runtime-test .` | Starts the production entrypoint and static server, then fetches the app index and rendered JS |
+| Embedded example boot | `bash script/ci/example_boot.sh` | Builds and boots the example image on an OS-assigned host port, fetches the page with curl, and checks the panel canvas in Chromium |
+| ARM64 runtime | `docker build --platform linux/arm64 --target runtime-test .` | Runs the lean image and service smoke checks on a native ARM64 CI runner |
 | Harmonic browser E2E | `bash script/ci/e2e.sh` | Real `shapes.sdf` over gz-launch, automatic connection, painted canvas, zero browser errors, and ignored query overrides |
 
 `main.yaml` runs the two image test stages through base's build worker. If the local `test-tools:v0.43.0-rc9` image is absent, pass `--build-arg TEST_TOOLS_IMAGE=ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9` to the `devel-test` build. To run Bats directly, run `npm ci` and `npm run build` first, then `bats test/bats/entrypoint.bats`.
@@ -15,9 +17,9 @@ The E2E script builds the viewer and Gazebo fixture, starts them using host netw
 
 Run `node --test test/ci/workflow.test.mjs` after `npm ci` to exercise the CI rollup and tag-release gates locally.
 
-The `chromium-e2e` job runs on pull requests, merge groups, pushes, and manual runs. Its failure artifact contains output from the Chromium assertions and Gazebo and viewer container logs. `ci-rollup` requires the build, attribution, and Chromium jobs to succeed.
+The `chromium-e2e` job runs on pull requests, merge groups, pushes, and manual runs. Its failure artifact contains output from the Chromium assertions and Gazebo and viewer container logs. `ci-rollup` requires the build, attribution, runtime boot, real and mocked Chromium, example boot, ARM64 runtime, and tag validation jobs to succeed.
 
-Before submitting a PR, run `bash script/ci/record_demo.sh` locally with a Gazebo main checkout at `../gazebo` or set `GAZEBO_SRC` to that checkout. The recorder uses the real stream stage and its pendulum world. It verifies pendulum motion, pauses the stream container until the stall message is visible, and verifies recovery after unpausing. You can reuse a locally built stream image by setting `VIEWER_PRODUCER_IMAGE`. FFmpeg encodes the last ten seconds to a 640-pixel-wide H.264 MP4 and a 10 fps GIF. The script checks duration and distinct decoded frames and enforces limits of 9.5 MB and 5 MB, respectively. It uses local FFmpeg and ffprobe when available and otherwise uses the pinned encoder container. Successful runs leave `.demo-artifacts/demo.mp4` and `.demo-artifacts/demo.gif`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
+For a PR that changes user-visible behavior, run `bash script/ci/record_demo.sh` locally with a Gazebo main checkout at `../gazebo` or set `GAZEBO_SRC` to that checkout. The recorder uses the real stream stage and its pendulum world. It verifies pendulum motion, pauses the stream container until the stall message is visible, and verifies recovery after unpausing. You can reuse a locally built stream image by setting `VIEWER_PRODUCER_IMAGE`. FFmpeg encodes the last ten seconds to a 640-pixel-wide H.264 MP4 and a 10 fps GIF. The script checks duration and distinct decoded frames and enforces limits of 9.5 MB and 5 MB, respectively. It uses local FFmpeg and ffprobe when available and otherwise uses the pinned encoder container. Successful runs leave `.demo-artifacts/demo.mp4` and `.demo-artifacts/demo.gif`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
 
 After the rollup succeeds on a version tag, `call-release` creates the GitHub Release and `publish-image` builds and publishes the versioned runtime.
 
@@ -38,6 +40,6 @@ All five originally flagged packages contribute code to the browser bundle, as c
 The deployment smoke, `bash script/ci/runtime_boot_smoke.sh`, creates an isolated base setup
 and checks the served index, environment, restart count, init parentage and SIGTERM.
 `docker build --target e2e-test .` runs the mocked handshake, checks production URL handling,
-exercises the stall and wrong-key states, and asserts that the embedded example mounts its canvas
+exercises the 20-second handshake timeout, stall and wrong-key states, and asserts that the embedded example mounts its canvas
 inside its panel. `docker build --target devel-test .` runs the shell suite under kcov.
-For the PR, record and verify the local clip, then attach `./demo.mp4` inline in the PR body.
+For a visual change, attach the verified MP4 inline in the PR body.

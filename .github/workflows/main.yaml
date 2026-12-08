@@ -80,6 +80,28 @@ jobs:
           persist-credentials: false
       - run: docker build --target e2e-test .
 
+  example-boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: bash script/ci/example_boot.sh
+
+  arm64-runtime:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: docker build --platform linux/arm64 --target runtime-test .
+
   verify-tag-on-main:
     runs-on: ubuntu-latest
     permissions:
@@ -101,7 +123,7 @@ jobs:
   ci-rollup:
     name: ci-rollup
     if: always()
-    needs: [commit-attribution, call-docker-build, chromium-e2e, runtime-boot, mock-browser, verify-tag-on-main]
+    needs: [commit-attribution, call-docker-build, chromium-e2e, runtime-boot, mock-browser, example-boot, arm64-runtime, verify-tag-on-main]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -112,9 +134,11 @@ jobs:
           CHROMIUM: ${{ needs.chromium-e2e.result }}
           RUNTIME_BOOT: ${{ needs.runtime-boot.result }}
           MOCK_BROWSER: ${{ needs.mock-browser.result }}
+          EXAMPLE: ${{ needs.example-boot.result }}
+          ARM64: ${{ needs.arm64-runtime.result }}
           TAG_MAIN: ${{ needs.verify-tag-on-main.result }}
         run: |
-          for check in ATTRIBUTION DOCKER_BUILD CHROMIUM RUNTIME_BOOT MOCK_BROWSER TAG_MAIN; do
+          for check in ATTRIBUTION DOCKER_BUILD CHROMIUM RUNTIME_BOOT MOCK_BROWSER EXAMPLE ARM64 TAG_MAIN; do
             printf '%s=%s\n' "$check" "${!check}"
             test "${!check}" = success || exit 1
           done

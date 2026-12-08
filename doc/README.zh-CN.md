@@ -14,6 +14,8 @@ flowchart LR
 ```
 
 浏览器直接接收场景、资源和位姿更新。页面显示连接状态，并以最长 16 秒的指数退避重试。查看器容器无需 GPU。
+镜像阶段和模拟器集成方式请参阅[查看器架构决策](adr/0001-viewer-sidecar.md)。
+
 
 ## 快速开始
 
@@ -81,6 +83,8 @@ Gazebo 的 stream 启动钩子在后台使用主机网络和项目专属容器�
 | --- | --- | --- |
 | ROS 2 Jazzy / Gazebo Harmonic（gz-sim 8、gz-launch 7） | gzweb 3.0.2、支持 WebGL 的 Chromium | 已验证 |
 | 其他 Gazebo 版本 | gzweb 3.0.2 | 尚未测试 |
+GHCR 发布 Linux AMD64 运行镜像。在 Linux ARM64 上可使用 `docker build --platform linux/arm64 --target runtime .` 在本地构建。CI 在原生 ARM64 上运行 `runtime-test` 阶段。
+
 
 ## 已知限制
 
@@ -98,6 +102,7 @@ Gazebo 的 stream 启动钩子在后台使用主机网络和项目专属容器�
 docker build --target runtime-test .
 docker build --target e2e-test .
 bash script/ci/runtime_boot_smoke.sh
+bash script/ci/example_boot.sh
 bash script/ci/e2e.sh
 ```
 
@@ -109,7 +114,7 @@ bash script/ci/e2e.sh
 
 每个 PR 和合并队列都会使用 headless Chromium 的软件 WebGL 绘制 Harmonic 的 `shapes.sdf` 场景。
 
-提交 PR 前，请先在本地运行 `bash script/ci/record_demo.sh`，在 `.demo-artifacts/` 中生成并验证 MP4 和 GIF。使用 `gh pr create --attach .demo-artifacts/demo.mp4` 或 `gh pr edit <number> --attach .demo-artifacts/demo.mp4` 附上 MP4。
+若 PR 改变用户可见的行为，请在本地运行 `bash script/ci/record_demo.sh`，在 `.demo-artifacts/` 中生成并验证 MP4 和 GIF。使用 `gh pr create --attach .demo-artifacts/demo.mp4` 或 `gh pr edit <number> --attach .demo-artifacts/demo.mp4` 附上 MP4。
 
 像 `v1.2.3` 的发布标签会运行相同的 CI、创建 GitHub Release，并发布 `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` 镜像。
 
