@@ -3,7 +3,6 @@ import { frameExampleWorld } from './example-camera.js';
 import { buildTarget, describeError, isAuthRejection } from './target.js';
 
 import { watchUpdates } from './liveness.js';
-import { createPosePlayback } from './pose-playback.js';
 
 export { buildTarget, describeError };
 
@@ -17,14 +16,13 @@ let nextId = 0;
  * @param {Parameters<typeof buildTarget>[0]} target
  * @param {HTMLElement} canvasEl
  */
-export function connect(target, canvasEl, { poseDelayMs = 0 } = {}) {
+export function connect(target, canvasEl) {
   const events = new EventTarget();
   /** @type {StatusEvent} */
   let current = { status: 'connecting' };
   let disposed = false;
   let started = false;
   let frame = 0;
-  let poseFrame = 0;
   const viewport = document.createElement('div');
   viewport.id = `gazebo-scene-${++nextId}`;
   viewport.style.cssText = 'width:100%;height:100%';
@@ -49,19 +47,8 @@ export function connect(target, canvasEl, { poseDelayMs = 0 } = {}) {
       const topic = transport.getSubscribedTopics().get(`/world/${transport.getWorld()}/${suffix}`);
       if (!topic) continue;
       const receive = topic.cb;
-      const playback = suffix === 'dynamic_pose/info' && poseDelayMs > 0
-        ? createPosePlayback(poseDelayMs)
-        : null;
-      if (playback) {
-        const renderPose = (timestamp) => {
-          const message = playback.sample(timestamp);
-          if (message) receive(message);
-          poseFrame = requestAnimationFrame(renderPose);
-        };
-        poseFrame = requestAnimationFrame(renderPose);
-      }
       topic.cb = (message) => {
-        if (!playback?.push(message, performance.now())) receive(message);
+        receive(message);
         if (ready) activity.update();
       };
     }
@@ -84,11 +71,9 @@ export function connect(target, canvasEl, { poseDelayMs = 0 } = {}) {
       });
     } else if (status === 'error') {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(poseFrame);
       publish({ status, message: describeError(undefined) });
     } else if (status === 'disconnected' && current.status !== 'error') {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(poseFrame);
       publish({ status });
     }
   });
@@ -131,7 +116,6 @@ export function connect(target, canvasEl, { poseDelayMs = 0 } = {}) {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(poseFrame);
       activity.dispose();
       resize.disconnect();
       subscription.unsubscribe();

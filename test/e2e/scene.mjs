@@ -50,7 +50,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('websocket', (socket) => sockets.push(socket.url()));
 
-  const query = captureDir ? '#poseDelayMs=250' : '?host=invalid.example&port=1&authKey=wrong-key';
+  const query = captureDir ? '' : '?host=invalid.example&port=1&authKey=wrong-key';
   const response = await page.goto(`http://127.0.0.1:${servePort}/${query}`);
   assert.ok(response?.ok());
   await page.locator('#status[data-status="scene-ready"]').waitFor({ state: 'attached', timeout: 45000 });

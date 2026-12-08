@@ -3,8 +3,6 @@ import { connect } from '@gazebo-web-viewer/gz-core';
 const viewport = document.querySelector<HTMLElement>('#scene')!;
 const overlay = document.querySelector<HTMLElement>('#status')!;
 const query = import.meta.env.DEV ? new URLSearchParams(location.search) : undefined;
-const delay = Number(new URLSearchParams(location.hash.slice(1)).get('poseDelayMs'));
-const poseDelayMs = Number.isInteger(delay) && delay > 0 && delay <= 1000 ? delay : 0;
 const target = import.meta.env.DEV
   ? { host: query?.get('host') ?? '127.0.0.1', port: query?.get('port') ?? '9002',
       authKey: query?.get('authKey') ?? '' }
@@ -22,7 +20,7 @@ function show(status: string, message: string) {
 function start() {
   let deadline: number;
   let retry: number;
-  const connection = connect(target, viewport, { poseDelayMs });
+  const connection = connect(target, viewport);
   const unsubscribe = connection.onStatus(({ status, message }) => {
     switch (status) {
       case 'connecting':
