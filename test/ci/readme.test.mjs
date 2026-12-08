@@ -10,9 +10,12 @@ const headings = [
   ['Smoke Tests', '冒煙測試', '冒烟测试', 'スモークテスト'],
   ['Examples', '範例', '示例', '使用例'],
 ];
-const variables = ['GZ_WS_HOST', 'GZ_WS_PORT', 'GZ_WS_AUTH_KEY', 'GZ_VIEWER_IMAGE',
-  'SERVE_PORT', 'EXAMPLE_PORT', 'VIEWER_HOST_CONFIG', 'VIEWER_APP_DIR', 'NO_UPDATE_CHECK'];
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
+const variables = [
+  ...Array.from(read('Dockerfile').matchAll(/^ENV ([A-Z_]+)=/gm), ([, name]) => name),
+  ...new Set(Array.from(read('script/entrypoint.sh').matchAll(/\$\{([A-Z_]+)-/g), ([, name]) => name)),
+  'GZ_VIEWER_IMAGE',
+];
 
 test('operator sections and runtime variables appear in every language', () => {
   const count = read(files[0]).match(/^## /gm).length;
