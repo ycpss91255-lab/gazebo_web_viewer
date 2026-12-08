@@ -6,7 +6,7 @@ out="$PWD/.demo-artifacts"
 mkdir -p "$out"
 capture="$(mktemp -d "$out/.capture.XXXXXX")"
 trap 'rm -rf -- "$capture"' EXIT
-rm -f -- "$out/demo.mp4" "$out/demo.gif"
+rm -f -- "$out/demo.mp4" "$out/demo.gif" "$out/source.framemd5"
 VIEWER_CAPTURE_DIR="$capture" bash script/ci/e2e.sh
 
 media() {
@@ -15,7 +15,7 @@ media() {
   if command -v "$tool" >/dev/null; then
     "$tool" "$@"
   else
-    docker run --rm --mount "type=bind,source=$capture,target=/media" --workdir /media \
+    docker run --rm --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer}" --mount "type=bind,source=$capture,target=/media" --workdir /media \
       --entrypoint "$tool" \
       jrottenberg/ffmpeg:7.1-ubuntu@sha256:292a972c60356abd651d9a4f9c808c13e7473f65ad400b7eb99215f4e571931d "$@"
   fi
@@ -23,10 +23,26 @@ media() {
 
 (
   cd "$capture"
-  # Playwright records from page creation. Keep the last ten seconds, after scene-ready.
-  media ffmpeg -hide_banner -loglevel error -sseof -10 -i demo.webm -an \
-    -vf 'scale=640:-2,fps=24' -c:v libx264 -crf 24 -pix_fmt yuv420p \
+  media ffmpeg -v error -i demo.nut -fps_mode passthrough -enc_time_base demux -f framemd5 source.framemd5
+  frames="$(awk '!/^#/ {count++} END {print count+0}' source.framemd5)"
+  duration="$(media ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 demo.nut)"
+  if ! awk -v frames="$frames" -v duration="$duration" 'BEGIN {
+    exit !(duration >= 9.8 && duration <= 10.2 && frames / duration >= 59 && frames / duration <= 61)
+  }'; then
+    echo "Expected a real-time 60 fps source, got $frames frames in $duration seconds" >&2
+    exit 1
+  fi
+  unique="$(awk '!/^#/ {print $NF}' source.framemd5 | sort -u | wc -l)"
+  printf 'Source: %s frames, %s unique hashes, %s seconds\n' "$frames" "$unique" "$duration"
+
+  media ffmpeg -hide_banner -loglevel error -i demo.nut -an \
+    -vf 'scale=640:-2,fps=60' -threads 4 -c:v libx264 -crf 24 -pix_fmt yuv420p \
     -movflags +faststart demo.mp4
+  media ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate,nb_frames \
+    -of default=nw=1 demo.mp4
+  retained="$(media ffmpeg -v error -i demo.mp4 -vf 'mpdecimate=hi=0:lo=0:frac=0' \
+    -fps_mode passthrough -f framemd5 - | awk '!/^#/ {count++} END {print count+0}')"
+  printf 'MP4 frames retained by strict mpdecimate: %s\n' "$retained"
   media ffmpeg -hide_banner -loglevel error -i demo.mp4 \
     -filter_complex_threads 1 \
     -filter_complex 'fps=10,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer' \
@@ -43,4 +59,4 @@ media() {
     printf '%s: %s bytes, %s seconds, %s distinct frames\n' "$file" "$size" "$duration" "$distinct"
   done
 )
-mv -- "$capture/demo.mp4" "$capture/demo.gif" "$out/"
+mv -- "$capture/demo.mp4" "$capture/demo.gif" "$capture/source.framemd5" "$out/"
