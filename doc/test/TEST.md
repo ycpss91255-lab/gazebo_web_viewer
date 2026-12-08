@@ -7,7 +7,7 @@
 | Image smoke | `docker build --target runtime-test .` | Starts the production entrypoint and static server, then fetches the app index and rendered JS |
 | Embedded example boot | `bash script/ci/example_boot.sh` | Builds and boots the example image on an OS-assigned host port, fetches the page with curl, and checks the panel canvas in Chromium |
 | ARM64 runtime | `docker build --platform linux/arm64 --target runtime-test .` | Runs the lean image and service smoke checks on a native ARM64 CI runner |
-| Harmonic browser E2E | `bash script/ci/e2e.sh` | Real `shapes.sdf` over gz-launch, automatic connection, painted canvas, zero browser errors, and ignored query overrides |
+| Harmonic browser E2E | `bash script/ci/e2e.sh --require-live-picture` | Real pendulum over gz-launch, automatic connection, a painted canvas with visible motion, zero browser errors, and ignored query overrides |
 
 `main.yaml` runs the two image test stages through base's build worker. If the local `test-tools:v0.43.0-rc9` image is absent, pass `--build-arg TEST_TOOLS_IMAGE=ghcr.io/ycpss91255-lab/test-tools:v0.43.0-rc9` to the `devel-test` build. To run Bats directly, run `npm ci` and `npm run build` first, then `bats test/bats/entrypoint.bats`.
 

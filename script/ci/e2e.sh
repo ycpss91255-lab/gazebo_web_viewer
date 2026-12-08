@@ -2,10 +2,14 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-live_picture=false
-if [[ ${1:-} == --require-live-picture ]]; then
-  live_picture=true
-fi
+case "${1:-}" in
+  '') live_picture=false ;;
+  --require-live-picture) live_picture=true ;;
+  *)
+    printf 'Unsupported browser e2e option: %s\n' "$1" >&2
+    exit 2
+    ;;
+esac
 
 suffix="$$-$RANDOM"
 runtime_image="${VIEWER_RUNTIME_IMAGE:-gazebo-web-viewer:e2e-$suffix}"
