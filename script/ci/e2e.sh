@@ -21,6 +21,7 @@ producer="viewer-producer-$suffix"
 
 capture_dir="${VIEWER_CAPTURE_DIR:-}"
 pause_worker=''
+world_dir="$(mktemp -d)"
 cleanup() {
   local status=$?
   if [[ -n "$pause_worker" ]]; then
@@ -33,12 +34,17 @@ cleanup() {
     docker logs --tail 50 "$producer" >&2 || true
   fi
   docker rm -f "$runtime" "$producer" >/dev/null 2>&1 || true
+  rm -rf -- "$world_dir"
   if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then docker image rm "$runtime_image" >/dev/null 2>&1 || true; fi
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then docker image rm "$producer_image" >/dev/null 2>&1 || true; fi
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s test/e2e -p test_floor.py
+world="$world_dir/pendulum.sdf"
+python3 test/e2e/render_world.py > "$world"
 
 if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then
   docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --target runtime -t "$runtime_image" .
@@ -48,11 +54,9 @@ producer_args=(--init --network host --name "$producer" --label "owner=${VIEWER_
   -e "GZ_PARTITION=viewer-$suffix" -e "ROS_DOMAIN_ID=$((1 + RANDOM % 101))" -e "GZ_WS_PORT=$ws_port")
 capture_mount=()
 if [[ -n "$capture_dir" ]]; then
-  sim_source="$(realpath "${GAZEBO_SRC:-../gazebo}")"
-  world="$sim_source/example/worlds/pendulum.sdf"
-  test -f "$world"
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then
-    docker build --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
+    sim_source="$(realpath "${GAZEBO_SRC:-../gazebo}")"
+    docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
       --target stream -t "$producer_image" "$sim_source"
   fi
   docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf \
@@ -83,7 +87,7 @@ else
   fi
   docker run -d "${producer_args[@]}" \
     --mount "type=bind,source=$PWD/test/e2e/producer.sh,target=/producer.sh,readonly" \
-    --mount "type=bind,source=$PWD/test/e2e/pendulum.sdf,target=/pendulum.sdf,readonly" \
+    --mount "type=bind,source=$world,target=/pendulum.sdf,readonly" \
     --entrypoint bash "$producer_image" /producer.sh
 fi
 
