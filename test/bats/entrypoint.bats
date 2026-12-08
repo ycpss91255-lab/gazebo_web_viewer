@@ -70,3 +70,11 @@ setup() {
   run grep -E 'location\.search|\.get\("authKey"\)' "${bundles[@]}"
   [ "$status" -eq 1 ]
 }
+
+@test "names each unsupported serve endpoint scheme" {
+  for scheme in unix pipe; do
+    run env SERVE_PORT="$scheme:/tmp/viewer" bash "$repo/script/entrypoint.sh"
+    [ "$status" -eq 1 ]
+    [[ "$output" == *"$scheme"* ]]
+  done
+}
