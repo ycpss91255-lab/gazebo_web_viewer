@@ -77,3 +77,37 @@ SH
   [ "$status" -eq 0 ]
   cmp "$bundle" "$templates/viewer.js.tmpl"
 }
+
+@test "deployment smoke removes its container when the run wrapper fails after creating it" {
+  fixture="$BATS_TEST_TMPDIR/checkout"
+  mkdir -p "$fixture/script/ci" "$BATS_TEST_TMPDIR/bin"
+  cp setup.toml "$fixture/"
+  cp script/ci/{runtime_boot_smoke.sh,free_port.mjs} "$fixture/script/ci/"
+  for wrapper in setup build; do
+    printf '#!/bin/sh\nexit 0\n' > "$fixture/script/$wrapper.sh"
+  done
+  cat > "$fixture/script/run.sh" <<'SH'
+#!/bin/sh
+touch "$SMOKE_TEST_STARTED"
+exit 23
+SH
+  cat > "$BATS_TEST_TMPDIR/bin/docker" <<'SH'
+#!/bin/sh
+case "$1" in
+  ps)
+    if [ -f "$SMOKE_TEST_STARTED" ]; then echo failed-runtime; fi
+    ;;
+  rm)
+    [ "$*" = 'rm -f failed-runtime' ] || exit 1
+    touch "$SMOKE_TEST_REMOVED"
+    ;;
+esac
+SH
+  chmod +x "$fixture/script/"*.sh "$BATS_TEST_TMPDIR/bin/docker"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  export SMOKE_TEST_STARTED="$BATS_TEST_TMPDIR/started"
+  export SMOKE_TEST_REMOVED="$BATS_TEST_TMPDIR/removed"
+  run bash "$fixture/script/ci/runtime_boot_smoke.sh"
+  [ "$status" -eq 23 ]
+  [ -f "$SMOKE_TEST_REMOVED" ]
+}
