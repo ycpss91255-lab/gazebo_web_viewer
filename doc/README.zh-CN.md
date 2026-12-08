@@ -29,6 +29,28 @@ docker run --rm --init --network host gazebo-web-viewer:local
 
 若 URDF 网格来自软件包，请将软件包的上级目录加入两个 Gazebo 进程的 `GZ_SIM_RESOURCE_PATH`，使 WebsocketServer 可以提供 `model://` 资源。
 
+使用 base 工具时，先应用配置，然后构建并启动 runtime。
+
+```sh
+just docker setup apply
+just docker build
+just docker run -t runtime -d
+```
+
+## 发布镜像
+
+维护者发布版本后，用浏览器可访问的 Gazebo 主机启动固定版本镜像。
+
+```sh
+docker run --rm -d --init --network host -e GZ_WS_HOST=192.0.2.10 ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0
+```
+
+| 来源标签 | 容器标签 |
+| --- | --- |
+| `v0.1.0` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` |
+
+Gazebo 的 stream 启动钩子在后台使用主机网络和项目专属容器名启动固定版本。可用 `GZ_VIEWER_IMAGE` 指定本地镜像。如果存在 `config/host.yaml`，会以只读方式挂载，停止时会移除 viewer 容器。`GZ_SKIP_STREAM_POST_RUN=1` 可跳过启动，`POST_RUN_DRYRUN=1` 可打印启动命令。
+
 ## 配置
 
 | 环境变量 | 默认值 | 可用值 |
@@ -37,6 +59,11 @@ docker run --rm --init --network host gazebo-web-viewer:local
 | `GZ_WS_PORT` | `9002` | 1–65535 的整数，无前导零 |
 | `GZ_WS_AUTH_KEY` | 空字符串 | 可选的服务器密钥，字符 `A-Za-z0-9._~-` |
 | `SERVE_PORT` | `5173` | 同上列端口格式，或 `tcp://<host>:<port>` |
+| `EXAMPLE_PORT` | `8080` | 嵌入式示例的 HTTP 端口 |
+| `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | 主机配置文件路径 |
+| `VIEWER_APP_DIR` | `/app` | 冒烟测试覆盖应用目录 |
+| `NO_UPDATE_CHECK` | `1` | 关闭静态服务器的版本检查 |
+| `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo stream 钩子的镜像覆盖 |
 
 将[示例](../config/host.yaml.example)复制到 `config/host.yaml` 后，可只读挂载到容器内的 `/etc/host.yaml`。非空的 `network.public_ip` 优先于 `GZ_WS_HOST`。端口由环境变量设置。无效配置会以状态码 1 退出。
 
@@ -52,6 +79,29 @@ docker run --rm --init --network host gazebo-web-viewer:local
 | --- | --- | --- |
 | ROS 2 Jazzy / Gazebo Harmonic（gz-sim 8、gz-launch 7） | gzweb 3.0.2、支持 WebGL 的 Chromium | 已验证 |
 | 其他 Gazebo 版本 | gzweb 3.0.2 | 尚未测试 |
+
+## 已知限制
+
+已验证 Gazebo Harmonic。浏览器需要 WebGL。配置的认证密钥可从 JS 包中读取。模拟器与 WebsocketServer 必须使用相同的 `GZ_PARTITION`。
+
+## 故障排查
+
+连接被拒或超时时，检查浏览器能否访问 WebSocket。远程浏览器需要可达的 `network.public_ip`。环境变量或 host YAML 无效时，容器以状态码 1 退出。按 F12 查看浏览器控制台，并用 `docker logs` 查看启动错误。更新中断五秒会显示等待消息，十五秒后重新连接。认证密钥被拒时请修正配置。
+
+## 冒烟测试
+
+测试覆盖 HTTP 包、模拟握手、更新中断、认证错误及实际 Harmonic 画面。从仓库根目录运行。
+
+```sh
+docker build --target runtime-test .
+docker build --target e2e-test .
+bash script/ci/runtime_boot_smoke.sh
+bash script/ci/e2e.sh
+```
+
+## 示例
+
+嵌入式网站示例将场景显示在网页面板中，默认使用 8080 端口。 [↗](../examples/embedded-site-demo/README.zh-CN.md)
 
 ## CI 与发布
 

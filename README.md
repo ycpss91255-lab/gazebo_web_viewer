@@ -37,6 +37,28 @@ docker run --rm --init --network host gazebo-web-viewer:local
 
 When both processes run in ROS containers, use the same Gazebo resource paths in both. For a packaged URDF mesh, include the parent directory of the package in `GZ_SIM_RESOURCE_PATH` so the WebsocketServer can serve the corresponding `model://` URI.
 
+With the base wrappers, apply the setup and start the runtime with these commands.
+
+```sh
+just docker setup apply
+just docker build
+just docker run -t runtime -d
+```
+
+## Released image
+
+Once the maintainer publishes the release, start the pinned image with a browser-reachable Gazebo host.
+
+```sh
+docker run --rm -d --init --network host -e GZ_WS_HOST=192.0.2.10 ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0
+```
+
+| Source tag | Container tag |
+| --- | --- |
+| `v0.1.0` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` |
+
+The Gazebo stream hook launches the pinned image in detached stream mode with host networking and a per-project container name. Set `GZ_VIEWER_IMAGE` to use a local image. The hook mounts `config/host.yaml` read-only when present and removes the sidecar on stop. Use `GZ_SKIP_STREAM_POST_RUN=1` to skip the sidecar or `POST_RUN_DRYRUN=1` to print the launch command.
+
 ## Configuration
 
 | Variable | Default | Accepted value |
@@ -45,6 +67,11 @@ When both processes run in ROS containers, use the same Gazebo resource paths in
 | `GZ_WS_PORT` | `9002` | Integer 1–65535 without a leading zero |
 | `GZ_WS_AUTH_KEY` | Empty | Optional WebsocketServer key, using `A-Za-z0-9._~-` |
 | `SERVE_PORT` | `5173` | Port as above or `tcp://<host>:<port>` |
+| `EXAMPLE_PORT` | `8080` | Static port for the embedded example |
+| `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | Path to the host configuration |
+| `VIEWER_APP_DIR` | `/app` | Application directory override for smoke tests |
+| `NO_UPDATE_CHECK` | `1` | Disables the static server update check |
+| `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo stream hook image override |
 
 To share the public WebSocket hostname across containers, copy [the example](config/host.yaml.example) to `config/host.yaml` and mount it with `--mount "type=bind,source=$PWD/config/host.yaml,target=/etc/host.yaml,readonly"`. A nonempty `network.public_ip` overrides `GZ_WS_HOST`. Port settings come from the environment. Invalid values exit with status 1.
 
@@ -60,6 +87,29 @@ Assign each viewer a distinct `SERVE_PORT`. For separate Gazebo worlds, also ass
 | --- | --- | --- |
 | ROS 2 Jazzy / Gazebo Harmonic (gz-sim 8, gz-launch 7) | gzweb 3.0.2, Chromium with WebGL | Verified |
 | Other Gazebo releases | gzweb 3.0.2 | Untested |
+
+## Known limitations
+
+Harmonic is the verified producer and the browser needs WebGL. A configured authentication key is readable in the JS bundle. The simulator and WebsocketServer must share `GZ_PARTITION`.
+
+## Troubleshooting
+
+For connection refused or timeouts, check that the WebSocket server is listening and reachable from the browser. For remote browsers, set `network.public_ip` to a reachable IP or hostname. Invalid environment values or host YAML make the runtime exit with status 1. Check F12 in the browser and use `docker logs` for startup errors. A feed that sends no scene or pose updates shows a waiting message after five seconds and reconnects after fifteen. A rejected authentication key needs corrected configuration.
+
+## Smoke Tests
+
+The runtime tests check the served bundle and lean image. The browser tests cover the mocked handshake, stall recovery, a rejected key, and a real Harmonic render. Run these from the repository root.
+
+```sh
+docker build --target runtime-test .
+docker build --target e2e-test .
+bash script/ci/runtime_boot_smoke.sh
+bash script/ci/e2e.sh
+```
+
+## Examples
+
+The embedded-site example renders the scene inside a page panel and defaults to port 8080. [↗](examples/embedded-site-demo/README.md)
 
 ## CI and releases
 

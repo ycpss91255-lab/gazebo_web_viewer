@@ -30,7 +30,11 @@ viewer_render() {
   viewer_port_valid "$port" || viewer_fail GZ_WS_PORT
   [[ "$auth" =~ ^[A-Za-z0-9._~-]*$ ]] || viewer_fail GZ_WS_AUTH_KEY
 
-  export SERVE_PORT="${SERVE_PORT-5173}"
+  export SERVE_PORT="${EXAMPLE_PORT-${SERVE_PORT-5173}}"
+  case "$SERVE_PORT" in
+    unix:*) viewer_fail 'SERVE_PORT (unix: endpoints are unsupported)' ;;
+    pipe:*) viewer_fail 'SERVE_PORT (pipe: endpoints are unsupported)' ;;
+  esac
   if [[ "$SERVE_PORT" =~ ^tcp://[A-Za-z0-9.-]+:([0-9]+)$ ]]; then
     viewer_port_valid "${BASH_REMATCH[1]}" || viewer_fail SERVE_PORT
   else

@@ -2,6 +2,7 @@ ARG BASE_IMAGE=node:24-bookworm-slim
 ARG TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9
 
 FROM ${TEST_TOOLS_IMAGE} AS test-tools-stage
+FROM mcr.microsoft.com/playwright:v1.52.0-noble AS browser-binaries
 
 FROM ${BASE_IMAGE} AS sys
 ARG USER_NAME=user
@@ -48,7 +49,7 @@ COPY script/read-host-config.mjs /app/script/
 COPY config/serve.json /app/serve.json
 COPY --chmod=0755 ${ENTRYPOINT_FILE} /entrypoint.sh
 COPY --chmod=0755 .base/dist/script/docker/runtime/ /usr/local/lib/base/
-RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 USER ${USER_NAME}
 ENV NO_UPDATE_CHECK=1
 EXPOSE 5173
@@ -58,12 +59,67 @@ CMD ["sh", "-c", "exec node /app/node_modules/serve/build/main.js --config /app/
 FROM scene-build AS devel
 CMD ["npm", "run", "dev"]
 
+FROM scene-build AS example-build
+COPY --chown=${USER_NAME} examples/embedded-site-demo examples/embedded-site-demo
+RUN node node_modules/vite/bin/vite.js build examples/embedded-site-demo \
+    && bash script/ci/prepare-dist.sh examples/embedded-site-demo/dist /src/example-templates
+
+FROM runtime AS example
+ARG USER_NAME=user
+ARG USER_GROUP=user
+USER root
+RUN rm -rf /app/dist /app/templates
+COPY --from=example-build --chown=${USER_NAME}:${USER_GROUP} /src/examples/embedded-site-demo/dist /app/dist
+COPY --from=example-build /src/example-templates /app/templates
+USER ${USER_NAME}
+ENV EXAMPLE_PORT=8080
+EXPOSE 8080
+
+FROM ${BASE_IMAGE} AS kcov-builder
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends cmake make g++ binutils-dev libiberty-dev \
+       libcurl4-openssl-dev libssl-dev libdw-dev libelf-dev zlib1g-dev python3 git ca-certificates \
+    && git clone --depth 1 --branch v43 https://github.com/SimonKagstrom/kcov /tmp/kcov \
+    && cmake -S /tmp/kcov -B /tmp/kcov/build \
+    && cmake --build /tmp/kcov/build --parallel 2 \
+    && cmake --install /tmp/kcov/build
+
 FROM devel AS devel-test
+ARG USER_NAME=user
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libdw1 libelf1 libcurl4 python3 git \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=kcov-builder /usr/local/bin/kcov /usr/local/bin/kcov
 COPY --from=test-tools-stage /opt/bats /opt/bats
+COPY --chmod=0755 script/entrypoint.sh /entrypoint.sh
 COPY script/entrypoint.sh script/read-host-config.mjs script/
-COPY test/bats test/bats
-RUN npm test && VIEWER_BUILT_TEMPLATES=/src/templates /opt/bats/bin/bats test/bats/entrypoint.bats
+COPY script/ci script/ci
+COPY test test
+COPY Dockerfile setup.toml README.md ./
+COPY doc/README.*.md doc/
+COPY .github/workflows/main.yaml .github/workflows/main.yaml
+COPY --from=example-build /src/examples/embedded-site-demo/README*.md examples/embedded-site-demo/
+USER ${USER_NAME}
+RUN npm test && VIEWER_BUILT_TEMPLATES=/src/templates bash script/ci/shell_coverage.sh
 
 FROM runtime AS runtime-test
-COPY script/ci/serve-smoke.sh /tmp/serve-smoke.sh
-RUN bash /tmp/serve-smoke.sh
+COPY script/ci/serve-smoke.sh script/ci/runtime_tools.sh script/ci/serve_parentage.sh script/ci/free_port.mjs /tmp/smoke/
+RUN bash /tmp/smoke/runtime_tools.sh && bash /tmp/smoke/serve-smoke.sh
+
+FROM runtime AS e2e-test
+ARG USER_NAME=user
+ARG USER_GROUP=user
+COPY --from=devel-base /src/node_modules/playwright /test/node_modules/playwright
+COPY --from=devel-base /src/node_modules/playwright-core /test/node_modules/playwright-core
+COPY --from=browser-binaries /ms-playwright /ms-playwright
+COPY --from=example --chown=${USER_NAME}:${USER_GROUP} /app/dist /embedded/dist
+COPY --from=example /app/templates /embedded/templates
+COPY script/read-host-config.mjs /embedded/script/
+COPY test/e2e/ /test/e2e/
+COPY script/ci/free_port.mjs /test/e2e/
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+USER root
+RUN node /test/node_modules/playwright/cli.js install-deps chromium && rm -rf /var/lib/apt/lists/*
+USER ${USER_NAME}
+RUN bash /test/e2e/run-mock.sh

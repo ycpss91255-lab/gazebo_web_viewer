@@ -34,3 +34,10 @@ All five originally flagged packages contribute code to the browser bundle, as c
 | `uuid` | The bundled particle ID helper calls the legacy `uuid/v1` entry point without arguments | Kept at 3.4.0. The reported buffer advisory concerns v3/v5/v6, and that path is absent from the bundle. Modern UUID releases remove the legacy import used by three-nebula. |
 
 `npm audit --omit=dev` reports three moderate entries for the remaining dependency chain.
+
+The deployment smoke, `bash script/ci/runtime_boot_smoke.sh`, creates an isolated base setup
+and checks the served index, environment, restart count, init parentage and SIGTERM.
+`docker build --target e2e-test .` runs the mocked handshake, checks production URL handling,
+exercises the stall and wrong-key states, and asserts that the embedded example mounts its canvas
+inside its panel. `docker build --target devel-test .` runs the shell suite under kcov.
+For the PR, record and verify the local clip, then attach `./demo.mp4` inline in the PR body.

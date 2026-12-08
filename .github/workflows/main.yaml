@@ -58,10 +58,50 @@ jobs:
           name: viewer-e2e-failure
           path: ${{ runner.temp }}/viewer-e2e.log
 
+  runtime-boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: bash script/ci/runtime_boot_smoke.sh
+
+  mock-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - run: docker build --target e2e-test .
+
+  verify-tag-on-main:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a release tag on main
+        if: github.ref_type == 'tag'
+        run: |
+          bash script/ci/release_version.sh
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+            echo "::error::Tagged commit is not reachable from origin/main"
+            exit 1
+          fi
+
   ci-rollup:
     name: ci-rollup
     if: always()
-    needs: [commit-attribution, call-docker-build, chromium-e2e]
+    needs: [commit-attribution, call-docker-build, chromium-e2e, runtime-boot, mock-browser, verify-tag-on-main]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -70,13 +110,18 @@ jobs:
           ATTRIBUTION: ${{ needs.commit-attribution.result }}
           DOCKER_BUILD: ${{ needs.call-docker-build.result }}
           CHROMIUM: ${{ needs.chromium-e2e.result }}
+          RUNTIME_BOOT: ${{ needs.runtime-boot.result }}
+          MOCK_BROWSER: ${{ needs.mock-browser.result }}
+          TAG_MAIN: ${{ needs.verify-tag-on-main.result }}
         run: |
-          printf 'commit-attribution=%s\ncall-docker-build=%s\nchromium-e2e=%s\n' "$ATTRIBUTION" "$DOCKER_BUILD" "$CHROMIUM"
-          test "$ATTRIBUTION" = success && test "$DOCKER_BUILD" = success && test "$CHROMIUM" = success
+          for check in ATTRIBUTION DOCKER_BUILD CHROMIUM RUNTIME_BOOT MOCK_BROWSER TAG_MAIN; do
+            printf '%s=%s\n' "$check" "${!check}"
+            test "${!check}" = success || exit 1
+          done
 
   call-release:
     needs: [ci-rollup]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.ref_type == 'tag' && github.event_name == 'push'
     permissions:
       contents: write
     uses: ycpss91255-lab/base/.github/workflows/release-worker.yaml@v0.43.0-rc9
@@ -84,8 +129,13 @@ jobs:
       archive_name_prefix: gazebo_web_viewer
 
   publish-image:
-    needs: [ci-rollup, call-release]
-    if: startsWith(github.ref, 'refs/tags/')
+    needs: [ci-rollup, call-release, runtime-boot, verify-tag-on-main]
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/')
+      && needs.ci-rollup.result == 'success' && needs.runtime-boot.result == 'success'
+      && needs.verify-tag-on-main.result == 'success'
+      && ((github.event_name == 'push' && needs.call-release.result == 'success')
+          || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -95,6 +145,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - name: Verify manual republish
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash script/ci/check_republish.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - name: Derive image version
         id: version
         run: |

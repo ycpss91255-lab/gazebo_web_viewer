@@ -61,8 +61,8 @@ export function connect(target, canvasEl) {
       publish({ status });
     } else if (status === 'ready') {
       // SceneManager queues its first render while handling the scene message.
-      trackSceneTopics();
       frame = requestAnimationFrame(() => {
+        trackSceneTopics();
         ready = true;
         activity.update();
         publish({ status: 'scene-ready' });

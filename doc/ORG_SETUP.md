@@ -86,3 +86,5 @@ gh api "repos/$repo/rulesets" --jq '.[] | {id, name, target, enforcement}'
 PR authors record and attach the demo locally. [Issue #2 tracks deferred CI auto-attachment](https://github.com/ycpss91255-lab/gazebo_web_viewer/issues/2).
 
 For a release tag such as `v1.2.3`, a successful `ci-rollup` gates `call-release`, and `publish-image` publishes the linux/amd64 runtime to `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` after the release succeeds. The package must allow publishing from this repository's workflow and permit pulls by the consuming Gazebo repository.
+
+Local PR attachments remain the result-video workflow. Follow the automation request in [issue #2](https://github.com/ycpss91255-lab/gazebo_web_viewer/issues/2).

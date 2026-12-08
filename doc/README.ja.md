@@ -29,6 +29,28 @@ docker run --rm --init --network host gazebo-web-viewer:local
 
 URDF のメッシュがパッケージにある場合は、パッケージの親ディレクトリーを両方の Gazebo プロセスの `GZ_SIM_RESOURCE_PATH` に追加します。これにより WebsocketServer が `model://` アセットを配信できます。
 
+base のラッパーを使う場合は、設定を適用して runtime をビルド・起動します。
+
+```sh
+just docker setup apply
+just docker build
+just docker run -t runtime -d
+```
+
+## リリースイメージ
+
+メンテナーによる公開後、ブラウザーから到達できる Gazebo ホストを指定して、固定バージョンのイメージを起動します。
+
+```sh
+docker run --rm -d --init --network host -e GZ_WS_HOST=192.0.2.10 ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0
+```
+
+| ソースタグ | コンテナタグ |
+| --- | --- |
+| `v0.1.0` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` |
+
+Gazebo の stream フックは、ホストネットワークとプロジェクト別のコンテナ名を使い、固定版をバックグラウンドで起動します。`GZ_VIEWER_IMAGE` でローカルイメージを指定できます。`config/host.yaml` があれば読み取り専用でマウントし、停止時にビューアーを削除します。`GZ_SKIP_STREAM_POST_RUN=1` は起動を省略し、`POST_RUN_DRYRUN=1` は起動コマンドを表示します。
+
 ## 設定
 
 | 環境変数 | デフォルト | 設定できる値 |
@@ -37,6 +59,11 @@ URDF のメッシュがパッケージにある場合は、パッケージの親
 | `GZ_WS_PORT` | `9002` | 先頭にゼロが付かない 1–65535 の整数 |
 | `GZ_WS_AUTH_KEY` | 空文字列 | 任意のサーバー認証キー。文字は `A-Za-z0-9._~-` |
 | `SERVE_PORT` | `5173` | 上記と同じポート番号、または `tcp://<host>:<port>` |
+| `EXAMPLE_PORT` | `8080` | 埋め込み例の HTTP ポート |
+| `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | ホスト設定ファイルのパス |
+| `VIEWER_APP_DIR` | `/app` | スモークテスト用のアプリディレクトリ |
+| `NO_UPDATE_CHECK` | `1` | 静的サーバーの更新確認を無効化 |
+| `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo の stream フック用イメージを上書き |
 
 [設定例](../config/host.yaml.example)を `config/host.yaml` にコピーすると、コンテナー内の `/etc/host.yaml` に読み取り専用でマウントできます。空でない `network.public_ip` が `GZ_WS_HOST` より優先されます。ポートは環境変数で設定します。無効な値の場合は終了コード 1 で終了します。
 
@@ -52,6 +79,29 @@ URDF のメッシュがパッケージにある場合は、パッケージの親
 | --- | --- | --- |
 | ROS 2 Jazzy / Gazebo Harmonic（gz-sim 8、gz-launch 7） | gzweb 3.0.2、WebGL 対応 Chromium | 確認済み |
 | 他の Gazebo リリース | gzweb 3.0.2 | 未検証 |
+
+## 既知の制限
+
+検証済みのプロデューサーは Gazebo Harmonic です。ブラウザーには WebGL が必要です。設定した認証キーは JS バンドルから読み取れます。シミュレーターと WebsocketServer の `GZ_PARTITION` は同じ値にします。
+
+## トラブルシューティング
+
+接続拒否やタイムアウトが発生した場合は、ブラウザーから WebSocket に到達できるか確認してください。リモートブラウザーには到達可能な `network.public_ip` が必要です。環境変数や host YAML が無効な場合は終了コード 1 で停止します。F12 でブラウザーのコンソールを開き、起動時のエラーは `docker logs` で調べます。更新が途絶えてから 5 秒で待機を表示し、15 秒で再接続します。認証拒否の場合はキーを修正してください。
+
+## スモークテスト
+
+HTTP 配信、モックでの接続、更新の途絶、認証拒否、実際の Harmonic の描画を検証します。リポジトリルートから実行します。
+
+```sh
+docker build --target runtime-test .
+docker build --target e2e-test .
+bash script/ci/runtime_boot_smoke.sh
+bash script/ci/e2e.sh
+```
+
+## 使用例
+
+埋め込みサイトの例ではシーンをページ内のパネルに表示します。既定のポートは 8080 です。 [↗](../examples/embedded-site-demo/README.ja.md)
 
 ## CI とリリース
 
