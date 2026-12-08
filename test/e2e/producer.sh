@@ -2,8 +2,8 @@
 set -eo pipefail
 
 source /opt/ros/jazzy/setup.bash
-world="$(find /opt/ros/jazzy -path '*/worlds/shapes.sdf' -print -quit)"
-test -n "$world"
+world=/pendulum.sdf
+test -f "$world"
 gz sim -s -r "$world" &
 sim=$!
 trap 'kill "$sim" 2>/dev/null || true' EXIT
