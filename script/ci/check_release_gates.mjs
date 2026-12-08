@@ -1,0 +1,210 @@
+import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+
+const rollupGates = [
+  'commit-attribution', 'call-docker-build', 'chromium-e2e', 'runtime-boot',
+  'mock-browser', 'example-boot', 'arm64-runtime', 'verify-tag-on-main', 'release-gates',
+];
+const publishGates = ['ci-rollup', 'call-release', 'runtime-boot', 'verify-tag-on-main', 'chromium-e2e'];
+const tag = "github.ref_type == 'tag'";
+const push = "github.event_name == 'push'";
+const version = 'bash script/ci/release_version.sh';
+const ancestry = `if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
+  echo "::error::Tagged commit is not reachable from origin/main"
+  exit 1
+fi`;
+const deriveVersion = `version="$(${version})"
+echo "tag=$version" >> "$GITHUB_OUTPUT"`;
+const picture = 'bash script/ci/e2e.sh --require-live-picture 2>&1 | tee "$RUNNER_TEMP/viewer-e2e.log"';
+const checker = 'node script/ci/check_release_gates.mjs';
+const tests = 'node --test test/ci/*.test.mjs';
+const checkout = {
+  uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
+  with: { 'persist-credentials': false },
+};
+
+function mapping(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function needs(job) {
+  return typeof job.needs === 'string' ? [job.needs] : Array.isArray(job.needs) ? job.needs : [];
+}
+
+function condition(value) {
+  return typeof value === 'string'
+    ? value.trim().replace(/^\$\{\{([\s\S]*)\}\}$/, '$1').trim()
+    : value;
+}
+
+function requires(value, terms) {
+  const expression = condition(value);
+  if (typeof expression !== 'string') return false;
+  const actual = expression.split('&&').map((term) => term.trim());
+  return isDeepStrictEqual(actual.sort(), [...terms].sort());
+}
+
+function stepMatches(step, expected) {
+  if (!mapping(step)) return false;
+  const { name, ...body } = step;
+  return isDeepStrictEqual(body, expected);
+}
+
+function rollupAsserts(job) {
+  if (job.steps?.length !== 1) return false;
+  const [step] = job.steps;
+  if (!mapping(step?.env)) return false;
+  const variables = Object.keys(step.env);
+  const bindings = Object.values(step.env).map((value) =>
+    /^\$\{\{\s*needs\.([\w-]+)\.result\s*\}\}$/.exec(value)?.[1]);
+  if (!variables.every((name) => /^[A-Z][A-Z0-9_]*$/.test(name)) ||
+      !isDeepStrictEqual(bindings.sort(), [...needs(job)].sort())) return false;
+  const run = `for check in ${variables.join(' ')}; do
+  printf '%s=%s\\n' "$check" "\${!check}"
+  test "\${!check}" = success || exit 1
+done`;
+  return stepMatches(step, { env: step.env, run: `${run}\n` });
+}
+
+function checkWorkflow(workflow, report) {
+  const { jobs } = workflow;
+  const tags = workflow.on?.push?.tags;
+  if (!Array.isArray(tags) || !['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-*'].every((tagPattern) => tags.includes(tagPattern)) ||
+      tags.some((pattern) => typeof pattern !== 'string' || pattern.startsWith('!'))) {
+    report('tag-trigger', 'the workflow must run on pushes of release tags');
+  }
+  const rollup = jobs['ci-rollup'] ?? {};
+  const release = jobs['call-release'] ?? {};
+  const publish = jobs['publish-image'] ?? {};
+  const required = [...rollupGates];
+  if (Object.hasOwn(jobs, 'local-identifiers')) required.push('local-identifiers');
+
+  for (const id of required) {
+    if (!needs(rollup).includes(id)) report('rollup-needs', `ci-rollup must need ${id}`);
+  }
+  if (condition(rollup.if) !== 'always()') report('rollup-always', 'ci-rollup must use if: always()');
+  if (!rollupAsserts(rollup)) report('rollup-results', 'ci-rollup must assert success for every dependency');
+
+  if (!needs(release).includes('ci-rollup')) report('call-release-needs', 'call-release must need ci-rollup');
+  if (!requires(release.if, [tag, push])) report('call-release-condition', 'call-release must run only on tag pushes');
+  for (const id of publishGates) {
+    if (!needs(publish).includes(id)) report('publish-needs', `publish-image must need ${id}`);
+  }
+  const publishTerms = [
+    '!cancelled()', "startsWith(github.ref, 'refs/tags/')", push,
+    ...publishGates.map((id) => `needs.${id}.result == 'success'`),
+  ];
+  if (!requires(publish.if, publishTerms)) {
+    report('publish-condition', 'publish-image must require a tag push and success of every publication gate');
+  }
+
+  const checkerSteps = [checkout, { run: 'npm ci --ignore-scripts' }, { run: checker }, { run: tests }];
+  const gate = jobs['release-gates'] ?? {};
+  if (!Array.isArray(gate.steps) || gate.steps.length !== checkerSteps.length ||
+      !checkerSteps.every((expected, index) => stepMatches(gate.steps[index], expected))) {
+    report('checker-job', 'release-gates must check out the workflow, install dependencies, and run the checker and tests');
+  }
+
+  const pictureSteps = jobs['chromium-e2e']?.steps;
+  if (!stepMatches(pictureSteps?.[0], checkout) ||
+      !stepMatches(pictureSteps?.[1], { run: picture, shell: 'bash' })) {
+    report('live-picture', 'chromium-e2e must run e2e.sh with --require-live-picture and Bash pipefail');
+  }
+
+  const attribution = jobs['commit-attribution']?.steps;
+  const verify = jobs['verify-tag-on-main']?.steps;
+  const fullCheckout = { ...checkout, with: { ...checkout.with, 'fetch-depth': 0 } };
+  if (!stepMatches(attribution?.[0], fullCheckout) ||
+      !stepMatches(attribution?.[1], { if: tag, run: version }) ||
+      !stepMatches(verify?.[0], fullCheckout) ||
+      !stepMatches(verify?.[1], { if: tag, run: `${version}\n${ancestry}\n` }) ||
+      !stepMatches(publish.steps?.[0], checkout) ||
+      !stepMatches(publish.steps?.[1], { id: 'version', run: `${deriveVersion}\n` })) {
+    report('tag-shape', 'tag validation must follow checkout in commit-attribution, verify-tag-on-main and publish-image');
+  }
+  if (!stepMatches(jobs['runtime-boot']?.steps?.[1], { run: 'bash script/ci/runtime_boot_smoke.sh' })) {
+    report('runtime-boot', 'runtime-boot must run the runtime smoke check');
+  }
+
+  if (workflow.defaults?.run !== undefined || workflow.env !== undefined) {
+    report('gate-execution', 'workflow-wide run defaults and environment overrides can change gate execution');
+  }
+  const releasePath = new Set([...required, ...publishGates, 'publish-image']);
+  for (const id of releasePath) {
+    const job = jobs[id];
+    if (!mapping(job)) {
+      report('gate-job', `missing or invalid release-path job ${id}`);
+      continue;
+    }
+    for (const dependency of needs(job)) releasePath.add(dependency);
+    if (Object.hasOwn(job, 'continue-on-error') ||
+        (Array.isArray(job.strategy?.matrix?.include) &&
+         job.strategy.matrix.include.some((entry) => mapping(entry) && Object.hasOwn(entry, 'continue-on-error')))) {
+      report('continue-on-error', `${id} must fail on errors`);
+    }
+    if (!['call-release', 'publish-image', 'ci-rollup'].includes(id) && Object.hasOwn(job, 'if')) {
+      report('gate-job-condition', `${id} must run without a job condition`);
+    }
+    if (job.defaults?.run !== undefined || job.env !== undefined) {
+      report('gate-execution', `${id} must use the default run settings and job environment`);
+    }
+    const steps = Array.isArray(job.steps) ? job.steps : [];
+    if (steps.length === 0 && typeof job.uses !== 'string') {
+      report('gate-job', `${id} must have steps or call a reusable workflow`);
+    }
+    for (const [index, step] of steps.entries()) {
+      const label = `${id} step ${index + 1}`;
+      if (!mapping(step)) {
+        report('gate-job', `${label} must be a step mapping`);
+        continue;
+      }
+      if (Object.hasOwn(step, 'continue-on-error')) report('continue-on-error', `${label} must fail on errors`);
+      const tagValidation = ['commit-attribution', 'verify-tag-on-main'].includes(id) && index === 1 && step.if === tag;
+      const failureArtifact = id === 'chromium-e2e' && step.if === 'failure()' &&
+        typeof step.uses === 'string' && step.uses.startsWith('actions/upload-artifact@') && !Object.hasOwn(step, 'run');
+      if (Object.hasOwn(step, 'if') && !tagValidation && !failureArtifact) {
+        report('gate-step-condition', `${label} can skip required work`);
+      }
+    }
+  }
+}
+
+async function main(path) {
+  const { parse } = await import('yaml').catch((error) => {
+    throw new Error(`[yaml-dependency] Cannot load yaml. Run npm ci. ${error.message}`);
+  });
+  let source;
+  try {
+    source = readFileSync(path, 'utf8');
+  } catch (error) {
+    throw new Error(`[workflow-read] ${error.message}`);
+  }
+  let workflow;
+  try {
+    workflow = parse(source, { maxAliasCount: 0 });
+  } catch (error) {
+    throw new Error(`[workflow-yaml] ${path}: ${error.message}`);
+  }
+  if (!mapping(workflow?.jobs) || Object.keys(workflow.jobs).length === 0) {
+    throw new Error(`[workflow-jobs] ${path} must contain a nonempty jobs mapping`);
+  }
+
+  let violations = 0;
+  checkWorkflow(workflow, (id, message) => {
+    violations += 1;
+    console.error(`[${id}] ${message}`);
+  });
+  if (violations) {
+    console.error(`check_release_gates: ${violations} violation(s) in ${path}`);
+    return 1;
+  }
+  console.log(`check_release_gates: ${path} holds the release invariant`);
+  return 0;
+}
+
+try {
+  process.exitCode = await main(process.argv[2] ?? '.github/workflows/main.yaml');
+} catch (error) {
+  console.error(`check_release_gates: could not verify: ${error.message}`);
+  process.exitCode = 2;
+}
