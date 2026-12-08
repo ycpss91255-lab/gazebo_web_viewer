@@ -30,6 +30,20 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: bash ./.base/script/ci/check_commit_attribution.sh
 
+  local-identifiers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test the local identifier check
+        run: python3 test/ci/local_identifiers_test.py
+      - name: Check tracked files for local identifiers
+        run: python3 script/ci/check_local_identifiers.py
+
   call-docker-build:
     permissions:
       contents: read
@@ -123,13 +137,14 @@ jobs:
   ci-rollup:
     name: ci-rollup
     if: always()
-    needs: [commit-attribution, call-docker-build, chromium-e2e, runtime-boot, mock-browser, example-boot, arm64-runtime, verify-tag-on-main]
+    needs: [commit-attribution, local-identifiers, call-docker-build, chromium-e2e, runtime-boot, mock-browser, example-boot, arm64-runtime, verify-tag-on-main]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
       - name: Require all checks
         env:
           ATTRIBUTION: ${{ needs.commit-attribution.result }}
+          LOCAL_IDENTIFIERS: ${{ needs.local-identifiers.result }}
           DOCKER_BUILD: ${{ needs.call-docker-build.result }}
           CHROMIUM: ${{ needs.chromium-e2e.result }}
           RUNTIME_BOOT: ${{ needs.runtime-boot.result }}
@@ -138,7 +153,7 @@ jobs:
           ARM64: ${{ needs.arm64-runtime.result }}
           TAG_MAIN: ${{ needs.verify-tag-on-main.result }}
         run: |
-          for check in ATTRIBUTION DOCKER_BUILD CHROMIUM RUNTIME_BOOT MOCK_BROWSER EXAMPLE ARM64 TAG_MAIN; do
+          for check in ATTRIBUTION LOCAL_IDENTIFIERS DOCKER_BUILD CHROMIUM RUNTIME_BOOT MOCK_BROWSER EXAMPLE ARM64 TAG_MAIN; do
             printf '%s=%s\n' "$check" "${!check}"
             test "${!check}" = success || exit 1
           done
