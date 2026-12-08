@@ -42,11 +42,18 @@ scratch="$(mktemp -d)"
 project="gz-viewer-runtime-$$-$RANDOM"
 image="$project/gazebo_web_viewer:runtime"
 cid=''
+runtime_container() {
+  docker ps -aq --filter "label=com.docker.compose.project=$project" \
+    --filter label=com.docker.compose.service=runtime
+}
 cleanup() {
-  if [[ "$?" != 0 && -n "$cid" ]]; then docker logs "$cid" >&2 || true; fi
-  if [[ -n "$cid" ]]; then docker rm -f "$cid" >/dev/null; fi
+  local result=$?
+  if [[ -z "$cid" ]]; then cid="$(runtime_container)" || true; fi
+  if [[ "$result" != 0 && -n "$cid" ]]; then docker logs "$cid" >&2 || true; fi
+  if [[ -n "$cid" ]] && ! docker rm -f "$cid" >/dev/null; then result=1; fi
   docker image rm "$image" >/dev/null 2>&1 || true
   rm -rf -- "$scratch"
+  exit "$result"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
@@ -65,8 +72,7 @@ export DOCKER_HUB_USER="$project" WS_PATH="$scratch"
 ./script/setup.sh apply
 ./script/build.sh -t runtime
 ./script/run.sh -t runtime -d
-cid="$(docker ps -aq --filter "label=com.docker.compose.project=$project" \
-  --filter label=com.docker.compose.service=runtime)"
+cid="$(runtime_container)"
 [[ -n "$cid" ]]
 for ((attempt = 0; attempt < 40; attempt++)); do
   [[ "$(docker inspect -f '{{.State.Status}} {{.RestartCount}}' "$cid")" == 'running 0' ]]
