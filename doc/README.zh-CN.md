@@ -62,6 +62,8 @@ Gazebo 的 stream 启动钩子在后台使用主机网络和项目专属容器�
 | `EXAMPLE_PORT` | `8080` | 嵌入式示例的 HTTP 端口 |
 | `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | 主机配置文件路径 |
 | `VIEWER_APP_DIR` | `/app` | 冒烟测试覆盖应用目录 |
+| `HOME` | `/home/user` | 基础镜像阶段设置的容器用户主目录 |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/ms-playwright` | 浏览器测试镜像的浏览器安装路径 |
 | `NO_UPDATE_CHECK` | `1` | 关闭静态服务器的版本检查 |
 | `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo stream 钩子的镜像覆盖 |
 

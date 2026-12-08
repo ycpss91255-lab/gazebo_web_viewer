@@ -70,6 +70,8 @@ The Gazebo stream hook launches the pinned image in detached stream mode with ho
 | `EXAMPLE_PORT` | `8080` | Static port for the embedded example |
 | `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | Path to the host configuration |
 | `VIEWER_APP_DIR` | `/app` | Application directory override for smoke tests |
+| `HOME` | `/home/user` | Container user home set by the base image stage |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/ms-playwright` | Browser installation directory inside the browser test image |
 | `NO_UPDATE_CHECK` | `1` | Disables the static server update check |
 | `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo stream hook image override |
 

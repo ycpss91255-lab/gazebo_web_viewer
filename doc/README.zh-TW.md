@@ -62,6 +62,8 @@ Gazebo 的 stream 啟動掛鉤會以背景模式、主機網路及專案專用�
 | `EXAMPLE_PORT` | `8080` | 嵌入式範例的 HTTP 埠 |
 | `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | 主機設定檔路徑 |
 | `VIEWER_APP_DIR` | `/app` | 冒煙測試覆寫應用程式目錄 |
+| `HOME` | `/home/user` | 基礎映像階段設定的容器使用者家目錄 |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/ms-playwright` | 瀏覽器測試映像的瀏覽器安裝路徑 |
 | `NO_UPDATE_CHECK` | `1` | 關閉靜態伺服器的版本檢查 |
 | `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo stream 掛鉤的映像覆寫 |
 

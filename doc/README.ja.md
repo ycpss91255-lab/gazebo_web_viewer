@@ -62,6 +62,8 @@ Gazebo の stream フックは、ホストネットワークとプロジェク�
 | `EXAMPLE_PORT` | `8080` | 埋め込み例の HTTP ポート |
 | `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | ホスト設定ファイルのパス |
 | `VIEWER_APP_DIR` | `/app` | スモークテスト用のアプリディレクトリ |
+| `HOME` | `/home/user` | ベースイメージのステージで設定するユーザーのホームディレクトリ |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/ms-playwright` | ブラウザーテストイメージ内のブラウザーのインストール先 |
 | `NO_UPDATE_CHECK` | `1` | 静的サーバーの更新確認を無効化 |
 | `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo の stream フック用イメージを上書き |
 
