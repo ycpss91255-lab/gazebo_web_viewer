@@ -161,7 +161,7 @@
 #35 exporting config sha256:ac6a89ea801f627c0d512eb2dbe2262e05717c414c89fc3e7123b2f6f2c12101 0.0s done
 #35 exporting attestation manifest sha256:8acad40e3321888c57c5ce43d46a345e13c7b42742b3f30f28b9d892bb71dec3 0.0s done
 #35 exporting manifest list sha256:a4393d089e324ab05b3fa48f8e2b1033eb4d7355fcf9a2165f12964cac9222ca 0.0s done
-#35 naming to docker.io/parity-rv-codex/gazebo_web_viewer:devel-test done
-#35 unpacking to docker.io/parity-rv-codex/gazebo_web_viewer:devel-test
-#35 unpacking to docker.io/parity-rv-codex/gazebo_web_viewer:devel-test 0.3s done
+#35 naming to docker.io/local/gazebo_web_viewer:devel-test done
+#35 unpacking to docker.io/local/gazebo_web_viewer:devel-test
+#35 unpacking to docker.io/local/gazebo_web_viewer:devel-test 0.3s done
 #35 DONE 0.7s
