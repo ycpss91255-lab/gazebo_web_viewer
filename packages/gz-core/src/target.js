@@ -20,3 +20,8 @@ export function describeError(error) {
     ? error.message
     : 'Could not connect to the Gazebo WebSocket server';
 }
+
+// gz-launch sends a binary frame containing this exact token before protobuf negotiation.
+export async function isAuthRejection(data) {
+  return data instanceof Blob && data.size === 7 && await data.text() === 'invalid';
+}
