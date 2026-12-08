@@ -17,6 +17,13 @@ The browser receives the scene, assets, and pose updates directly from the simul
 For the image stages and simulator integration, see the [viewer architecture decision](doc/adr/0001-viewer-sidecar.md).
 
 
+## Prerequisites
+
+- A Docker host that supports host networking for the container commands below.
+- A running Gazebo Harmonic simulation and its gz-launch WebsocketServer. The ROS 2 Jazzy setup below uses `ros-jazzy-gz-launch-vendor`.
+- A WebGL-capable browser that can reach both the viewer's HTTP endpoint and the Gazebo WebSocket endpoint.
+- Install `just` and have Docker Compose available if you use the base wrappers.
+
 ## Quick start
 
 1. Run Gazebo Harmonic with ROS 2 Jazzy and the `ros-jazzy-gz-launch-vendor` package. In separate terminals with the ROS environment sourced, run `gz sim -s -r shapes.sdf` and `gz launch viewer.gzlaunch` using the file below. For a containerized producer, use host networking and give both processes the same `GZ_PARTITION`.

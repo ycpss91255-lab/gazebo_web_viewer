@@ -14,3 +14,4 @@
 - Added the embedded example, mocked Chromium tests, deployment smoke and shell coverage.
 - Added release ancestry and manual republish guards.
 - Added required example-image boot and native ARM64 runtime checks, a browser handshake-timeout regression test, and a viewer architecture decision record.
+- Added prerequisites to the four viewer READMEs and strengthened the runtime environment documentation and CI shell coverage checks.

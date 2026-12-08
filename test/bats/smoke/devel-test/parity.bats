@@ -111,3 +111,39 @@ SH
   [ "$status" -eq 23 ]
   [ -f "$SMOKE_TEST_REMOVED" ]
 }
+
+@test "CI shell coverage gate rejects a report mutated below 27 percent" {
+  mkdir -p "$BATS_TEST_TMPDIR/bin"
+  report="$BATS_TEST_TMPDIR/coverage"
+  sed "s|/tmp/viewer-coverage|$report|g" script/ci/shell_coverage.sh > "$BATS_TEST_TMPDIR/coverage.sh"
+  cat > "$BATS_TEST_TMPDIR/bin/kcov" <<'SH'
+#!/bin/sh
+set -eu
+mkdir -p "$3/bats"
+python3 - "$3/bats/cobertura.xml" <<'PY'
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+report = ET.Element("coverage")
+for filename, total, covered in [
+    ("script/entrypoint.sh", 1, 1),
+    ("script/ci/example.sh", 1000, int(os.environ["COVERED_CI_LINES"])),
+]:
+    source = ET.SubElement(report, "class", filename=filename)
+    lines = ET.SubElement(source, "lines")
+    for index in range(total):
+        ET.SubElement(lines, "line", number=str(index + 1), hits=str(int(index < covered)))
+ET.ElementTree(report).write(sys.argv[1])
+PY
+SH
+  chmod +x "$BATS_TEST_TMPDIR/bin/kcov"
+  export PATH="$BATS_TEST_TMPDIR/bin:$PATH"
+  run env COVERED_CI_LINES=271 bash "$BATS_TEST_TMPDIR/coverage.sh"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *'ci/: 27.1%'* ]]
+  run env COVERED_CI_LINES=269 bash "$BATS_TEST_TMPDIR/coverage.sh"
+  [[ "$output" == *'ci/: 26.9%'* ]]
+  [ "$status" -eq 1 ] || { printf 'Mutated report unexpectedly passed:\n%s\n' "$output"; return 1; }
+  [[ "$output" == *'(minimum 27%)'* ]]
+}
