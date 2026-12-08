@@ -86,16 +86,66 @@ function requires(value, terms) {
   return isDeepStrictEqual(actual.sort(), [...terms].sort());
 }
 
-function writesGitHubApi(command) {
+const shellSeparator = /^[\r\n;&|()<>]$/;
+const writeMethod = /^(?:POST|PUT|PATCH|DELETE)$/i;
+
+function writesGitHubReleaseWithCurl(words, start) {
+  const releaseUrl = /^https:\/\/(?:api|uploads)\.github\.com\/repos\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/i;
+  let method;
+  let hasPayload = false;
+  let hasReleaseUrl = false;
+  let readOnly = false;
+  for (let i = start; i < words.length && !shellSeparator.test(words[i]); i++) {
+    const argument = shellWord(words[i]);
+    if (releaseUrl.test(argument)) hasReleaseUrl = true;
+    if (['-G', '--get', '-I', '--head'].includes(argument)) readOnly = true;
+
+    const flag = /^(--[^=]+|-[XdFHbueo])(?:=?(.*))$/.exec(argument);
+    if (!flag) continue;
+
+    const [, name, attached] = flag;
+    const payloadFlag = /^(?:-d|-F|--data(?:-.+)?|--json|--form(?:-string)?)$/.test(name);
+    if (!payloadFlag && !['-X', '--request', '--url', '-H', '--header', '-b', '--cookie',
+      '-u', '--user', '-e', '--referer', '-o', '--output'].includes(name)) continue;
+
+    const value = attached || (argument.endsWith('=') ? '' : shellWord(words[++i] ?? ''));
+    if (name === '-X' || name === '--request') method = value;
+    if (name === '--url' && releaseUrl.test(value)) hasReleaseUrl = true;
+    hasPayload ||= payloadFlag;
+  }
+  return hasReleaseUrl && (method === undefined ? hasPayload && !readOnly : writeMethod.test(method));
+}
+
+function publishesCommand(command) {
+  if (publishCommands.some((pattern) => pattern.test(command))) return true;
+
   const words = command.match(/(?:"(?:\\.|[^"\\])*"|'[^']*'|\$\([^()]*\)|\\[^\r\n]|[^\s"';&|()<>\\])+|[\r\n;&|()<>]/g) ?? [];
+  const aliases = new Map();
   for (let i = 0; i < words.length - 1; i++) {
-    const executable = shellWord(words[i]);
-    if (!/^(?:gh|\$\w+|\$\{\w+\})$/.test(executable) || shellWord(words[i + 1]) !== 'api') continue;
+    const executable = shellWord(words[i]).split('/').at(-1);
+    const argument = shellWord(words[i + 1]);
+    if (executable === 'alias') {
+      const binding = /^(\w+)=(?:[^\s]*\/)?(gh|curl)$/.exec(argument);
+      if (binding) aliases.set(binding[1], binding[2]);
+    }
+    if (executable === 'eval' || (/^(?:bash|sh|dash|ksh|zsh)$/.test(executable) && /^-[a-z]*c[a-z]*$/i.test(argument))) {
+      const start = executable === 'eval' ? i + 1 : i + 2;
+      let end = start;
+      while (end < words.length && !shellSeparator.test(words[end])) {
+        end++;
+        if (executable !== 'eval') break;
+      }
+      const script = words.slice(start, end).map(shellWord).join(' ');
+      if (script && publishesCommand(script)) return true;
+    }
+    const binary = aliases.get(executable) ?? executable;
+    if (binary === 'curl' && writesGitHubReleaseWithCurl(words, i + 1)) return true;
+    if (!/^(?:gh|\$\w+|\$\{\w+\})$/.test(binary) || argument !== 'api') continue;
 
     let method;
     let hasPayload = false;
     for (let j = i + 2; j < words.length; j++) {
-      if (/^[\r\n;&|()<>]$/.test(words[j])) break;
+      if (shellSeparator.test(words[j])) break;
       const argument = shellWord(words[j]);
       if (argument === '--') break;
 
@@ -115,7 +165,7 @@ function writesGitHubApi(command) {
         return true;
       }
     }
-    if (method === undefined ? hasPayload : /^(?:POST|PUT|PATCH|DELETE)$/i.test(method) || method.includes('$')) {
+    if (method === undefined ? hasPayload : writeMethod.test(method) || method.includes('$')) {
       return true;
     }
   }
@@ -128,8 +178,12 @@ function shellWord(word) {
 }
 
 function writesGitHubScript(step) {
-  return /^actions\/github-script@/.test(step?.uses ?? '') &&
-    /\bgithub\s*\.\s*(?:rest\s*\.\s*)?repos\s*\.\s*(?:createRelease|updateRelease|deleteRelease|uploadReleaseAsset|updateReleaseAsset|deleteReleaseAsset)\s*\(/.test(step?.with?.script ?? '');
+  if (!/^actions\/github-script@/.test(step?.uses ?? '')) return false;
+
+  const script = step?.with?.script ?? '';
+  const releaseCall = /(?:\.\s*|\[\s*['"])(?:createRelease|updateRelease|deleteRelease|uploadReleaseAsset|updateReleaseAsset|deleteReleaseAsset)(?:['"]\s*\])?\s*\(/;
+  const releaseRequest = /\bgithub\s*\.\s*request\s*\(\s*(['"\x60])(?:POST|PUT|PATCH|DELETE)\s+\/repos\/[^/'"\x60]+\/[^/'"\x60]+\/releases(?:[/?#]|\1)/i;
+  return releaseCall.test(script) || releaseRequest.test(script);
 }
 
 function publishes(job, workflowPermissions) {
@@ -142,7 +196,7 @@ function publishes(job, workflowPermissions) {
   const commandMatches = (value) => {
     if (typeof value !== 'string') return false;
     const command = value.replace(/(?:\\|`)\r?\n/g, '');
-    return writesGitHubApi(command) || publishCommands.some((pattern) => pattern.test(command));
+    return publishesCommand(command);
   };
   const envPublishes = (env) => mapping(env) && Object.values(env).some(commandMatches);
   const steps = Array.isArray(job?.steps) ? job.steps : [];
