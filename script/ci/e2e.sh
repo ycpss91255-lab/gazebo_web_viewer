@@ -49,15 +49,13 @@ if [[ -n "$capture_dir" ]]; then
   docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" \
     --build-arg "BROWSER_IMAGE=$browser_image" -f test/e2e/capture.Dockerfile -t "$capture_image" test/e2e
   browser_image="$capture_image"
-  sim_source="$(realpath "${GAZEBO_SRC:-../gazebo}")"
-  world="$sim_source/example/worlds/pendulum.sdf"
-  test -f "$world"
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then
+    sim_source="$(realpath "${GAZEBO_SRC:-../gazebo}")"
     docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
       --target stream -t "$producer_image" "$sim_source"
   fi
-  docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf -e GZ_WS_PUBLICATION_HZ=120 \
-    --mount "type=bind,source=$world,target=/pendulum.sdf,readonly" \
+  docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf -e GZ_WS_PUBLICATION_HZ=240 \
+    --mount "type=bind,source=$PWD/test/e2e/pendulum.sdf,target=/pendulum.sdf,readonly" \
     "$producer_image" gz-up stream
   capture_mount+=(--mount "type=bind,source=$capture_dir,target=/capture")
   if [[ -n "${VIEWER_E2E_RENDER_DEVICE:-}" ]]; then
