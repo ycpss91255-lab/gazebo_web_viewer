@@ -1,0 +1,7 @@
+baseline:
+mutation [${NEW_VAR:-}] -> rc=0
+mutation [${NEW_VAR}] -> rc=0
+mutation [${NEW_VAR-x}] -> rc=1 NEW_VAR
+mutation [$NEW_VAR] -> rc=0
+mutation [ENV:NEW_VAR=1] -> rc=1 NEW_VAR
+mutation [ENV2:NEW_A=1 NEW_B=2] -> rc=1 NEW_A
