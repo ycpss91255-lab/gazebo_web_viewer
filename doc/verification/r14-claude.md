@@ -19,7 +19,53 @@ Independent Claude verification of the rc2 candidate against the Isaac repos the
 
 ![pendulum timeline](evidence/r14-claude/pendulum-timeline.png)
 
-Video: [`pendulum-r14.mp4`](evidence/r14-claude/pendulum-r14.mp4). Probe: [`probe.mjs`](evidence/r14-claude/probe.mjs), [`analyze.py`](evidence/r14-claude/analyze.py), [`clipbins.py`](evidence/r14-claude/clipbins.py).
+[`pendulum-r14.mp4`](evidence/r14-claude/pendulum-r14.mp4) is a lossy H.264 (yuv420p) viewing copy. The 55.2 exact changes/s and 53.5 mpdecimate frames/s in [`pendulum-analysis.json`](evidence/r14-claude/pendulum-analysis.json) come from the original lossless x11grab capture, which is absent from this checkout. Running the clip analysis on the viewing copy gives 59.9 exact changes/s and 53.8 mpdecimate frames/s.
+
+### Rerun the pendulum measurements
+
+Use a running Gazebo pendulum stream served by the rc2 viewer. In the simulator checkout, set `GZ_WORLD=/opt/gazebo/example/worlds/pendulum.sdf` in `.env.local`, run `just docker run -t stream -d`, then run `just docker exec -t stream gz-up stream`. The example below uses the default viewer URL. Use Node.js and npm, Playwright Chromium with its Linux system dependencies, Python 3, and FFmpeg with `x11grab`, `libx264rgb` and `ffprobe` available. Run on a host with hardware GL available to Chromium (the original run used `/dev/dri`) and a dedicated 800×600 X11 display. For example, start `Xvfb :99 -screen 0 800x600x24` in another terminal and set `DISPLAY=:99`. Check the probe's reported renderer for hardware acceleration.
+
+From the viewer checkout root, run the following in Bash. [`probe.mjs`](evidence/r14-claude/probe.mjs) takes `<url> <outDir> <label> [seconds] [warm]`. Both durations are in seconds and default to 10 and 12, respectively. The probe writes the ready marker when sampling starts, then writes the raw JSON after sampling ends.
+
+```bash
+npm ci
+npx playwright install chromium
+export DISPLAY=:99
+evidence=doc/verification/evidence/r14-claude
+out=$(mktemp -d)
+node "$evidence/probe.mjs" http://127.0.0.1:5173/ "$out" pendulum 10 12 &
+probe_pid=$!
+while [ ! -f "$out/pendulum-ready" ] && kill -0 "$probe_pid" 2>/dev/null; do
+  sleep 0.05
+done
+if [ -f "$out/pendulum-ready" ]; then
+  date +%s%3N > "$out/pendulum-grab-start"
+  ffmpeg -f x11grab -framerate 60 -video_size 800x600 -i "$DISPLAY" \
+    -t 10 -c:v libx264rgb -qp 0 -preset ultrafast -r 60 "$out/pendulum-lossless.mkv"
+fi
+wait "$probe_pid"
+```
+
+[`analyze.py`](evidence/r14-claude/analyze.py) takes `<raw.json> <video> <grab_start_ms> <label> [windows-json]`. The capture-start argument is the Unix epoch time in milliseconds recorded immediately before launching FFmpeg. The script uses it to align the 60 fps capture with the probe clock. Pass the optional windows as one JSON argument containing `[name, start, end]` rows in seconds relative to probe start. Without it, the script uses one window ending at the last canvas sample. This command measures a fresh run in the same windows as the published analysis.
+
+```bash
+python3 "$evidence/analyze.py" "$out/pendulum-raw.json" "$out/pendulum-lossless.mkv" \
+  "$(cat "$out/pendulum-grab-start")" pendulum '[["0-5s",0,5],["5-10s",5,10],["all",0,10]]' \
+  > "$out/pendulum-analysis.json"
+```
+
+[`clipbins.py`](evidence/r14-claude/clipbins.py) takes `<video>` (a 60 fps clip) and writes video-only rates in 0.5 s bins. It can also be used on the downloaded #14 release-gate clip by passing its local path.
+
+```bash
+python3 "$evidence/clipbins.py" "$evidence/pendulum-r14.mp4" > "$out/pendulum-viewing-copy-bins.json"
+```
+
+The timeline plots browser and WebSocket measurements in 0.5 s bins. Its original [raw probe JSON](evidence/r14-claude/pendulum-raw.json) and [plotted data](evidence/r14-claude/pendulum-timeline.json) are included. [`timelinebins.py`](evidence/r14-claude/timelinebins.py) takes `<raw.json> <seconds>` and reproduces the plotted data using the canvas sample timestamps and counting hash changes within each bin.
+
+```bash
+python3 "$evidence/timelinebins.py" "$evidence/pendulum-raw.json" 10 > "$out/pendulum-timeline.json"
+diff -u "$evidence/pendulum-timeline.json" "$out/pendulum-timeline.json"
+```
 
 ## Cross-repo summary (R14, Claude verifier)
 
