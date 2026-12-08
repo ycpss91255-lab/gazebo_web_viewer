@@ -120,10 +120,23 @@ jobs:
             exit 1
           fi
 
+  release-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: npm ci --ignore-scripts
+      - run: node script/ci/check_release_gates.mjs
+      - run: node --test test/ci/*.test.mjs
+
   ci-rollup:
     name: ci-rollup
     if: always()
-    needs: [commit-attribution, call-docker-build, chromium-e2e, runtime-boot, mock-browser, example-boot, arm64-runtime, verify-tag-on-main]
+    needs: [commit-attribution, call-docker-build, chromium-e2e, runtime-boot, mock-browser, example-boot, arm64-runtime, verify-tag-on-main, release-gates]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -137,8 +150,9 @@ jobs:
           EXAMPLE: ${{ needs.example-boot.result }}
           ARM64: ${{ needs.arm64-runtime.result }}
           TAG_MAIN: ${{ needs.verify-tag-on-main.result }}
+          RELEASE_GATES: ${{ needs.release-gates.result }}
         run: |
-          for check in ATTRIBUTION DOCKER_BUILD CHROMIUM RUNTIME_BOOT MOCK_BROWSER EXAMPLE ARM64 TAG_MAIN; do
+          for check in ATTRIBUTION DOCKER_BUILD CHROMIUM RUNTIME_BOOT MOCK_BROWSER EXAMPLE ARM64 TAG_MAIN RELEASE_GATES; do
             printf '%s=%s\n' "$check" "${!check}"
             test "${!check}" = success || exit 1
           done
