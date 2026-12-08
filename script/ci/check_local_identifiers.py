@@ -9,13 +9,14 @@ HOME_NAMES = {"alice", "bob", "runner", "user"}
 LOGIN_NAMES = HOME_NAMES | {"root", "nobody"}
 CONTAINER_PREFIXES = LOGIN_NAMES | {"gazebo", "mujoco"}
 IMAGE_NAMESPACES = {
-    "docker.io": {"library", "local", "osrf", "ros", "ycpss91255-lab", "jrottenberg", "my"},
+    "docker.io": {"library", "local", "osrf", "ros", "ycpss91255-lab", "jrottenberg"},
     "ghcr.io": {"ycpss91255-lab"},
     "mcr.microsoft.com": {"playwright"},
 }
-SCRATCH_PATH = re.compile(r"/tmp/" r"claude")
+SCRATCH_PATH = re.compile(r"/tmp/" r"claude(?=[/\s`'\x22),;]|-[\w.-]+|$)", re.IGNORECASE)
 NAME = r"[a-zA-Z_][\w.-]*"
 HOME_PATH = re.compile(rf"/(?:home|Users)/({NAME})")
+TILDE_HOME = re.compile(rf"(?<![\w/])~({NAME})/")
 LOGIN_PREFIXES = (
     r"\b(?:USER|USER_NAME|USER_GROUP)\s*=\s*",
     r"\$\{(?:USER_NAME|USER_GROUP)\}\s*=\s*",
@@ -39,6 +40,7 @@ DOCKER_TAG = re.compile(r"\bdocker\s+(?:image\s+)?tag\s+(\S+(?:\s+\S+)?)")
 IMAGE_CONTEXT = re.compile(
     r"\b(?:naming|unpacking) to\s+|\bload metadata for\s+"
     r"|^\s*(?:#\d+\s+\[[^\]]+\]\s+)?(?i:FROM)\s+(?:--platform=\S+\s+)?"
+    r"|\bdocker\s+(?:image\s+)?(?:pull|push)\s+(?:--[^\s]+\s+)*"
     r"|^\s*Image\s+|\bimage / tag\s*:\s*"
     r"|^\s*image:\s*|\b(?:[A-Z0-9_]*_)?IMAGE=\s*"
 )
@@ -52,10 +54,15 @@ TAGGED_IMAGE = re.compile(
     IMAGE_PATH + r":[\w][\w.-]{0,127}(?![\w./:-])",
     re.ASCII,
 )
+IMAGE_DIGEST = re.compile(
+    IMAGE_PATH + r"(?::[\w][\w.-]{0,127})?@sha256:[a-fA-F0-9]{64}(?![\w/-])",
+    re.ASCII,
+)
 SOURCE_LOCATION = re.compile(r"\.(?:[cm]?js|json|md|py|sh|ts|ya?ml)(?:\.example)?:\d+(?:-\d+)?\.?$")
 
 
 def prose_image_paths(line):
+    yield from (match["path"] for match in IMAGE_DIGEST.finditer(line))
     for match in TAGGED_IMAGE.finditer(line):
         path = match["path"]
         first = path.split("/", 1)[0]
@@ -83,7 +90,8 @@ def violations(content):
     for number, line in enumerate(content.splitlines(), 1):
         if SCRATCH_PATH.search(line):
             yield number, "local scratch path"
-        if any(name not in HOME_NAMES for name in HOME_PATH.findall(line)):
+        homes = HOME_PATH.findall(line) + TILDE_HOME.findall(line)
+        if any(name not in HOME_NAMES for name in homes):
             yield number, "home directory outside the allowlist"
 
         accounts = [name for match in LOGIN.finditer(line) for name in match.groups()]
