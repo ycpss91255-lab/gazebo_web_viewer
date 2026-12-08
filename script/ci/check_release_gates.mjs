@@ -87,14 +87,49 @@ function requires(value, terms) {
 }
 
 function writesGitHubApi(command) {
-  for (const [, args] of command.matchAll(/\bgh[ \t]+api(?=[ \t])([^\r\n;&|]*)/g)) {
-    const method = /[ \t](?:-X[= \t]*|--method(?:=|[ \t]+))['"]?([a-z]+)['"]?(?=[ \t]|$)/i.exec(args);
-    if (method ? /^(?:POST|PUT|PATCH|DELETE)$/i.test(method[1])
-      : /[ \t](?:-[fF](?=[^ \t]|[ \t]+\S)|--(?:field|raw-field|input)(?==|[ \t]+\S))/.test(args)) {
+  const words = command.match(/(?:"(?:\\.|[^"\\])*"|'[^']*'|\$\([^()]*\)|\\[^\r\n]|[^\s"';&|()<>\\])+|[\r\n;&|()<>]/g) ?? [];
+  for (let i = 0; i < words.length - 1; i++) {
+    const executable = shellWord(words[i]);
+    if (!/^(?:gh|\$\w+|\$\{\w+\})$/.test(executable) || shellWord(words[i + 1]) !== 'api') continue;
+
+    let method;
+    let hasPayload = false;
+    for (let j = i + 2; j < words.length; j++) {
+      if (/^[\r\n;&|()<>]$/.test(words[j])) break;
+      const argument = shellWord(words[j]);
+      if (argument === '--') break;
+
+      const flag = /^(--[^=]+|-[XFfHq])(?:=?(.*))$/.exec(argument);
+      if (flag) {
+        const [, name, attached] = flag;
+        if (['-X', '--method'].includes(name)) {
+          method = attached || shellWord(words[++j] ?? '');
+        } else if (['-f', '-F', '--field', '--raw-field', '--input'].includes(name)) {
+          hasPayload = true;
+          if (!attached && !argument.endsWith('=')) j++;
+        } else if (['-H', '-q', '--header', '--jq', '--template', '--hostname', '--cache'].includes(name)
+            && !attached && !argument.endsWith('=')) {
+          j++;
+        }
+      } else if (!words[j].startsWith("'") && argument.includes('$(')) {
+        return true;
+      }
+    }
+    if (method === undefined ? hasPayload : /^(?:POST|PUT|PATCH|DELETE)$/i.test(method) || method.includes('$')) {
       return true;
     }
   }
   return false;
+}
+
+function shellWord(word) {
+  return word.replace(/"((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)/g,
+    (_, doubleQuoted, singleQuoted, escaped) => doubleQuoted ?? singleQuoted ?? escaped);
+}
+
+function writesGitHubScript(step) {
+  return /^actions\/github-script@/.test(step?.uses ?? '') &&
+    /\bgithub\s*\.\s*(?:rest\s*\.\s*)?repos\s*\.\s*(?:createRelease|updateRelease|deleteRelease|uploadReleaseAsset|updateReleaseAsset|deleteReleaseAsset)\s*\(/.test(step?.with?.script ?? '');
 }
 
 function publishes(job, workflowPermissions) {
@@ -106,14 +141,14 @@ function publishes(job, workflowPermissions) {
       (job.secrets === 'inherit' || (mapping(job.secrets) && Object.keys(job.secrets).length > 0))) return true;
   const commandMatches = (value) => {
     if (typeof value !== 'string') return false;
-    const command = value.replace(/\\\r?\n/g, '');
+    const command = value.replace(/(?:\\|`)\r?\n/g, '');
     return writesGitHubApi(command) || publishCommands.some((pattern) => pattern.test(command));
   };
   const envPublishes = (env) => mapping(env) && Object.values(env).some(commandMatches);
   const steps = Array.isArray(job?.steps) ? job.steps : [];
   return publishAction.test(job?.uses ?? '') || envPublishes(job?.env) || steps.some((step) => {
     const pushInput = step?.with?.push;
-    return publishAction.test(step?.uses ?? '') ||
+    return publishAction.test(step?.uses ?? '') || writesGitHubScript(step) ||
       (pushInput != null && !['', 'false', '0', 'no', 'off'].includes(String(pushInput).trim().toLowerCase())) ||
       commandMatches(step?.run) || envPublishes(step?.env);
   });

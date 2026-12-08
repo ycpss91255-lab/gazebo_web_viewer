@@ -219,6 +219,12 @@ for (const [name, ids, mutate] of [
     'gh api repos/o/r/releases --raw-field tag_name=v1.2.3',
     'gh api repos/o/r/releases --input payload.json',
     'gh api repos/o/r/deployments -XPOST',
+    'gh api -X GET --method POST repos/o/r/releases',
+    'gh api --method GET -XPOST repos/o/r',
+    'gh api "-XPOST" repos/o/r',
+    "gh api repos/o/r/releases '--raw-field' tag_name=v1.2.3",
+    'GH=gh; $GH api -XPOST repos/o/r/releases',
+    'gh api $(echo -XPOST) repos/o/r/releases',
   ].map((run) => [
     `API publisher detected via ${run}`,
     ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
@@ -226,6 +232,27 @@ for (const [name, ids, mutate] of [
       jobs['sneaky-publish'] = { 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, steps: [{ run }] };
     },
   ]),
+  ['API publisher detected via PowerShell continuation',
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = {
+        'runs-on': 'windows-latest',
+        steps: [{ shell: 'pwsh', run: 'gh api `\n  -XPOST repos/o/r/releases' }],
+      };
+    },
+  ],
+  ['GitHub Script publisher detected via createRelease',
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = {
+        'runs-on': 'ubuntu-latest',
+        steps: [{
+          uses: 'actions/github-script@v7',
+          with: { script: 'await github.rest.repos.createRelease({ owner: "o", repo: "r", tag_name: "v1" })' },
+        }],
+      };
+    },
+  ],
   ...['./.github/workflows/pub.yml', 'o/r/.github/workflows/pub.yaml@v1'].flatMap((uses) =>
     ['inherit', { TOKEN: '${{ secrets.PUBLISH_TOKEN }}' }].map((secrets) => [
       `reusable workflow publisher detected via ${uses} with ${secrets === 'inherit' ? 'inherited' : 'mapped'} secrets`,
@@ -274,6 +301,10 @@ test('read-only release and registry commands are allowed', (t) => {
     permissions: { contents: 'read' },
     steps: [
       { run: 'gh api -X GET repos/o/r/releases' },
+      { run: 'gh api -XPOST "--method=GET" repos/o/r/releases' },
+      { run: 'gh api repos/o/r/releases --header "X-Test: -XPOST"' },
+      { run: 'gh api repos/o/r/releases -- --input' },
+      { uses: 'actions/github-script@v7', with: { script: 'await github.rest.repos.getRelease({})' } },
       { run: 'gh api repos/o/r/releases --method=GET -f per_page=10' },
       { run: 'gh api repos/o/r/releases; printf "%s" --input' },
       { run: 'regctl image digest registry.example/image' },
