@@ -13,10 +13,10 @@ IMAGE_NAMESPACES = {
     "ghcr.io": {"ycpss91255-lab"},
     "mcr.microsoft.com": {"playwright"},
 }
-SCRATCH_PATH = re.compile(r"/tmp/" r"claude(?=[/\s`'\x22),;]|-[\w.-]+|$)", re.IGNORECASE)
+SCRATCH_PATH = re.compile(r"/tmp/" r"claude", re.IGNORECASE)
 NAME = r"[a-zA-Z_][\w.-]*"
 HOME_PATH = re.compile(rf"/(?:home|Users)/({NAME})")
-TILDE_HOME = re.compile(rf"(?<![\w/])~({NAME})/")
+TILDE_HOME = re.compile(rf"(?<![\w/])~({NAME})(?=[/\s`'\x22),;\]}}]|$)")
 LOGIN_PREFIXES = (
     r"\b(?:USER|USER_NAME|USER_GROUP)\s*=\s*",
     r"\$\{(?:USER_NAME|USER_GROUP)\}\s*=\s*",
@@ -40,7 +40,7 @@ DOCKER_TAG = re.compile(r"\bdocker\s+(?:image\s+)?tag\s+(\S+(?:\s+\S+)?)")
 IMAGE_CONTEXT = re.compile(
     r"\b(?:naming|unpacking) to\s+|\bload metadata for\s+"
     r"|^\s*(?:#\d+\s+\[[^\]]+\]\s+)?(?i:FROM)\s+(?:--platform=\S+\s+)?"
-    r"|\bdocker\s+(?:image\s+)?(?:pull|push)\s+(?:--[^\s]+\s+)*"
+    r"|\b(?:docker|podman)\s+(?:(?:image\s+)?(?:pull|push)|run)\s+(?:-\S*\s+)*"
     r"|^\s*Image\s+|\bimage / tag\s*:\s*"
     r"|^\s*image:\s*|\b(?:[A-Z0-9_]*_)?IMAGE=\s*"
 )
@@ -56,21 +56,21 @@ TAGGED_IMAGE = re.compile(
 )
 IMAGE_DIGEST = re.compile(
     IMAGE_PATH + r"(?::[\w][\w.-]{0,127})?@sha256:[a-fA-F0-9]{64}(?![\w/-])",
-    re.ASCII,
+    re.ASCII | re.IGNORECASE,
 )
-SOURCE_LOCATION = re.compile(r"\.(?:[cm]?js|json|md|py|sh|ts|ya?ml)(?:\.example)?:\d+(?:-\d+)?\.?$")
+SOURCE_LOCATION = re.compile(r"\.(?:[cm]?js|json|md|py|run|sh|ts|ya?ml)(?:\.example)?:\d+(?:-\d+)?\.?$")
+
+RESTART_POLICY_CHOICES = "no/always/unless-stopped/on-failure/on-failure" ":N"
+HISTORICAL_RECORD = Path("doc/verification/reverify_r4_parity_claude.md")
+HISTORICAL_STUB = re.compile(r"(?<![\w./$:@-])my/viewer" r":local(?![\w/:@-]|\.[\w.-])")
 
 
 def prose_image_paths(line):
     yield from (match["path"] for match in IMAGE_DIGEST.finditer(line))
     for match in TAGGED_IMAGE.finditer(line):
-        path = match["path"]
-        first = path.split("/", 1)[0]
-        if path.count("/") > 1 and "." not in first and ":" not in first and first != "localhost":
+        if match[0] == RESTART_POLICY_CHOICES or SOURCE_LOCATION.search(match[0]):
             continue
-        if SOURCE_LOCATION.search(match[0]):
-            continue
-        yield path
+        yield match["path"]
 
 
 def image_namespace_allowed(path):
@@ -84,7 +84,7 @@ def image_namespace_allowed(path):
     return namespace in IMAGE_NAMESPACES.get(registry, ())
 
 
-def violations(content):
+def violations(content, historical_record=False):
     continuing_build = False
     tags_indent = None
     for number, line in enumerate(content.splitlines(), 1):
@@ -103,6 +103,8 @@ def violations(content):
         if any(name not in CONTAINER_PREFIXES for name in CONTAINER.findall(line)):
             yield number, "container name has a non-neutral prefix"
 
+        if historical_record:
+            line = HISTORICAL_STUB.sub("local/viewer:local", line)
         build = continuing_build or BUILD_COMMAND.search(line) is not None
         continuing_build = build and line.rstrip().endswith("\\")
         if tags_indent is not None and line.strip():
@@ -145,7 +147,9 @@ def main():
         content = path.read_bytes()
         if b"\0" in content:
             continue
-        for number, reason in violations(content.decode("utf-8", errors="replace")):
+        for number, reason in violations(
+            content.decode("utf-8", errors="replace"), path == HISTORICAL_RECORD
+        ):
             print(f"{path}:{number}: {reason}", file=sys.stderr)
             failed = True
     if not failed:
