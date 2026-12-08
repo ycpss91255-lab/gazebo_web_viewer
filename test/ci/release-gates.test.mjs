@@ -209,6 +209,44 @@ for (const [name, ids, mutate] of [
       jobs['sneaky-publish'] = { uses: './.github/workflows/pub.yaml', secrets: 'inherit' };
     },
   ],
+  ...[
+    'gh api -XPOST repos/o/r/releases',
+    'gh api -X POST repos/o/r/releases',
+    'gh api --method=POST repos/o/r/releases',
+    'gh api repos/o/r/releases -f tag_name=v1.2.3',
+    'gh api repos/o/r/releases -F tag_name=v1.2.3',
+    'gh api repos/o/r/releases --field=tag_name=v1.2.3',
+    'gh api repos/o/r/releases --raw-field tag_name=v1.2.3',
+    'gh api repos/o/r/releases --input payload.json',
+    'gh api repos/o/r/deployments -XPOST',
+  ].map((run) => [
+    `API publisher detected via ${run}`,
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = { 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, steps: [{ run }] };
+    },
+  ]),
+  ...['./.github/workflows/pub.yml', 'o/r/.github/workflows/pub.yaml@v1'].flatMap((uses) =>
+    ['inherit', { TOKEN: '${{ secrets.PUBLISH_TOKEN }}' }].map((secrets) => [
+      `reusable workflow publisher detected via ${uses} with ${secrets === 'inherit' ? 'inherited' : 'mapped'} secrets`,
+      ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+      ({ jobs }) => { jobs['sneaky-publish'] = { uses, secrets }; },
+    ])),
+  ...[
+    ['repository', (uses) => uses.replace('/base/', '/other/')],
+    ['tag', (uses) => uses.replace(/@.*/, '@v0.0.1')],
+    ['branch', (uses) => uses.replace(/@.*/, '@main')],
+  ].map(([part, replace]) => [
+    `release worker cannot change its ${part}`,
+    ['call-release-worker'],
+    ({ jobs }) => { jobs['call-release'].uses = replace(jobs['call-release'].uses); },
+  ]),
+  ['workflow drops the merge group trigger', ['merge-group-trigger'], ({ on }) => {
+    delete on.merge_group;
+  }],
+  ['workflow adds a schedule trigger', ['schedule-trigger'], ({ on }) => {
+    on.schedule = [{ cron: '0 0 * * *' }];
+  }],
   ...['example-boot', 'mock-browser', 'arm64-runtime', 'commit-attribution'].map((gate) => [
     `required work cannot be replaced with true in ${gate}`,
     ['gate-job-work-step-is-unconditional'],
@@ -236,6 +274,8 @@ test('read-only release and registry commands are allowed', (t) => {
     permissions: { contents: 'read' },
     steps: [
       { run: 'gh api -X GET repos/o/r/releases' },
+      { run: 'gh api repos/o/r/releases --method=GET -f per_page=10' },
+      { run: 'gh api repos/o/r/releases; printf "%s" --input' },
       { run: 'regctl image digest registry.example/image' },
     ],
   };
