@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 import { chromium } from 'playwright';
@@ -57,22 +58,24 @@ try {
   const variance = pixelVariance(PNG.sync.read(await canvas.screenshot()));
   assert.ok(variance > 10, `Expected a rendered scene, got pixel variance ${variance}`);
   if (captureDir) {
-    const started = Date.now();
-    await setTimeout(750);
-    // Move the camera around the live shapes so changes are visible in the recording.
-    for (const [from, to] of [[400, 570], [570, 310], [310, 460]]) {
-      await page.mouse.move(from, 320);
-      await page.mouse.down();
-      for (let step = 1; step <= 24; step++) {
-        await page.mouse.move(from + (to - from) * step / 24, 320 - step);
-        await setTimeout(65);
-      }
-      await page.mouse.up();
-      await setTimeout(500);
+    const first = await canvas.screenshot();
+    let moving = false;
+    for (let attempt = 0; attempt < 10 && !moving; attempt++) {
+      await setTimeout(150);
+      moving = !first.equals(await canvas.screenshot());
     }
-    await setTimeout(Math.max(0, 10500 - (Date.now() - started)));
-    assert.equal(await page.locator('#status').getAttribute('data-status'), 'scene-ready');
+    assert.ok(moving, 'Gazebo must visibly move the scene before the stream is paused');
+    await writeFile(`${captureDir}/ready`, '');
+    const stalled = page.locator('#status[data-status="stalled"]');
+    await stalled.waitFor({ timeout: 10000 });
+    assert.equal(await stalled.textContent(), 'Gazebo stopped sending updates — waiting…');
+    await setTimeout(1700);
+    await writeFile(`${captureDir}/stalled`, '');
+    await page.locator('#status[data-status="scene-ready"]').waitFor({ state: 'attached', timeout: 5000 });
+    await setTimeout(1600);
+    assert.equal(await page.locator('#status').isHidden(), true);
     assert.ok(pixelVariance(PNG.sync.read(await canvas.screenshot())) > 10);
+    console.log('Recorded a moving scene, a paused stream and live recovery');
     const video = page.video();
     await context.close();
     await video.saveAs(`${captureDir}/demo.webm`);
