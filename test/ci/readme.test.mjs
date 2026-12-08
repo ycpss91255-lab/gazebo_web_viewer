@@ -11,11 +11,17 @@ const headings = [
   ['Examples', '範例', '示例', '使用例'],
 ];
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
-const variables = [
+// Shell locals and Bash internals are outside the runtime environment contract.
+const internalNames = new Set(['app_dir', 'host_config', 'BASH_REMATCH', 'templates', 'template', 'output']);
+const entrypointNames = Array.from(
+  read('script/entrypoint.sh').matchAll(/\$\{[!#]?([A-Za-z_][A-Za-z0-9_]*)/g),
+  ([, name]) => name,
+);
+const variables = new Set([
   ...Array.from(read('Dockerfile').matchAll(/^ENV ([A-Z_]+)=/gm), ([, name]) => name),
-  ...new Set(Array.from(read('script/entrypoint.sh').matchAll(/\$\{([A-Z_]+)-/g), ([, name]) => name)),
+  ...entrypointNames.filter((name) => !internalNames.has(name)),
   'GZ_VIEWER_IMAGE',
-];
+]);
 
 test('operator sections and runtime variables appear in every language', () => {
   const count = read(files[0]).match(/^## /gm).length;
