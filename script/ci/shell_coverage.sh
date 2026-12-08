@@ -13,7 +13,7 @@ import xml.etree.ElementTree as ET
 
 report = next(Path(sys.argv[1]).glob('*/cobertura.xml'))
 coverage = ET.parse(report).getroot()
-for group, minimum in [('entrypoint.sh', 85), ('ci/', 15)]:
+for group, minimum in [('entrypoint.sh', 85), ('ci/', 27)]:
     lines = [line for source in coverage.findall('.//class') if group in source.attrib['filename']
              for line in source.findall('./lines/line')]
     percentage = 100 * sum(int(line.attrib['hits']) > 0 for line in lines) / max(1, len(lines))
