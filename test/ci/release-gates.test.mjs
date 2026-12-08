@@ -95,6 +95,18 @@ for (const [name, id, mutate] of [
     const steps = jobs['publish-image'].steps;
     steps.push(...steps.splice(steps.findIndex((step) => step.id === 'version'), 1));
   }],
+  ['runtime boot cannot replace checkout with a stub', 'runtime-boot', (jobs) => {
+    jobs['runtime-boot'].steps[0] = { run: "mkdir -p script/ci && echo 'exit 0' > script/ci/runtime_boot_smoke.sh" };
+  }],
+  ['runtime boot cannot append work', 'runtime-boot', (jobs) => {
+    jobs['runtime-boot'].steps.push({ run: 'true' });
+  }],
+  ['Docker build cannot substitute the reusable workflow', 'docker-build-worker', (jobs) => {
+    jobs['call-docker-build'].uses = jobs['call-docker-build'].uses.replace('build-worker', 'other-worker');
+  }],
+  ['Docker build must build the runtime image', 'docker-build-worker', (jobs) => {
+    jobs['call-docker-build'].with.build_runtime = false;
+  }],
   ['checker job drops its invocation', 'checker-job', (jobs) => {
     jobs['release-gates'].steps.pop();
   }],
@@ -174,6 +186,29 @@ for (const [name, ids, mutate] of [
       };
     },
   ]),
+  ...[
+    'gh api -X POST repos/o/r/releases',
+    'gh api --method=PATCH /orgs/o/packages/container/p',
+    'twine upload dist/*',
+    'ctr images push registry.example/image',
+    'regctl image copy a b',
+    'regctl registry login registry.example',
+    'helm push chart.tgz oci://registry.example/charts',
+    'curl --upload-file artifact https://registry.example/upload',
+    'curl -T artifact https://registry.example/upload',
+  ].map((run) => [
+    `unexpected publisher detected via ${run}`,
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = { 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, steps: [{ run }] };
+    },
+  ]),
+  ['unexpected publisher detected via local reusable workflow with inherited secrets',
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = { uses: './.github/workflows/pub.yaml', secrets: 'inherit' };
+    },
+  ],
   ...['example-boot', 'mock-browser', 'arm64-runtime', 'commit-attribution'].map((gate) => [
     `required work cannot be replaced with true in ${gate}`,
     ['gate-job-work-step-is-unconditional'],
@@ -193,3 +228,17 @@ for (const [name, ids, mutate] of [
     for (const id of ids) assert.ok(result.stderr.includes(`[${id}]`), result.stderr);
   });
 }
+
+test('read-only release and registry commands are allowed', (t) => {
+  const workflow = parse(readFileSync(join(root, '.github/workflows/main.yaml'), 'utf8'));
+  workflow.jobs.inspect = {
+    'runs-on': 'ubuntu-latest',
+    permissions: { contents: 'read' },
+    steps: [
+      { run: 'gh api -X GET repos/o/r/releases' },
+      { run: 'regctl image digest registry.example/image' },
+    ],
+  };
+  const result = check([fixture(t, stringify(workflow))]);
+  assert.equal(result.status, 0, result.stderr);
+});

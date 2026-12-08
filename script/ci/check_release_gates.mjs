@@ -13,7 +13,24 @@ const publishEvent = `((${push} && needs.call-release.result == 'success') || ${
 const pictureGate = 'chromium-e2e';
 const publishPermissions = ['contents', 'packages', 'deployments', 'pages', 'id-token', 'attestations'];
 const publishAction = /docker\/login-action|release-worker|action-gh-release|ncipollo\/release-action|pypa\/gh-action-pypi-publish/;
-const publishCommand = /\b(?:docker|podman|buildah|nerdctl)\s+(?:(?:image|compose|manifest)\s+)?push\b|\bdocker\s+(?:buildx\s+)?(?:build|bake)\b[^\n]*\s--push\b|\bgh\s+release\s+(?:create|upload|edit)\b|\b(?:npm|pnpm|yarn|cargo)\s+publish\b|\b(?:oras|crane|skopeo)\s+(?:push|copy)\b/i;
+const publishCommands = [
+  /\b(?:docker|podman|buildah|nerdctl)\s+(?:(?:image|compose|manifest)\s+)?push\b/i,
+  /\bdocker\s+(?:buildx\s+)?(?:build|bake)\b[^\n]*\s--push\b/i,
+  /\bctr\s+(?:images?|i)\s+push\b/i,
+  /\bgh\s+release\s+(?:create|upload|edit)\b/i,
+  /\bgh\s+api\b(?=[^\n]*(?:-X|--method)[=\s]\s*(?:POST|PUT|PATCH|DELETE)\b)(?=[^\n]*\b(?:releases|packages)\b)/i,
+  /\b(?:npm|pnpm|yarn|cargo)\s+publish\b/i,
+  /\btwine\s+upload\b/i,
+  /\b(?:oras|crane|skopeo)\s+(?:push|copy)\b/i,
+  /\bregctl\s+(?:artifact|image|index|manifest|tag)\s+(?:copy|import|put|create|mod|delete)\b/i,
+  /\bregctl\s+registry\s+login\b/i,
+  /\bhelm\s+push\b/i,
+  /\bcurl\b[^\n]*(?:\s-T\s|--upload-file)/,
+];
+const buildWorker = {
+  uses: 'ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9',
+  with: { image_name: 'gazebo_web_viewer', merge_group_same_repo: 'true', build_runtime: true },
+};
 const gateWork = {
   'commit-attribution': {
     env: {
@@ -73,7 +90,12 @@ function publishes(job, workflowPermissions) {
   if (permissions === 'write-all' || publishPermissions.some((scope) => permissions?.[scope] === 'write')) {
     return true;
   }
-  const commandMatches = (value) => typeof value === 'string' && publishCommand.test(value.replace(/\\\r?\n/g, ''));
+  if (job?.secrets === 'inherit' && /^\.\/\.github\/workflows\//.test(job.uses ?? '')) return true;
+  const commandMatches = (value) => {
+    if (typeof value !== 'string') return false;
+    const command = value.replace(/\\\r?\n/g, '');
+    return publishCommands.some((pattern) => pattern.test(command));
+  };
   const envPublishes = (env) => mapping(env) && Object.values(env).some(commandMatches);
   const steps = Array.isArray(job?.steps) ? job.steps : [];
   return publishAction.test(job?.uses ?? '') || envPublishes(job?.env) || steps.some((step) => {
@@ -194,8 +216,16 @@ function checkWorkflow(workflow, report) {
       !stepMatches(publish.steps?.[2], { id: 'version', run: `${deriveVersion}\n` })) {
     report('tag-shape', 'tag validation must follow checkout in commit-attribution, verify-tag-on-main and publish-image');
   }
-  if (!stepMatches(jobs['runtime-boot']?.steps?.[1], { run: 'bash script/ci/runtime_boot_smoke.sh' })) {
-    report('runtime-boot', 'runtime-boot must run the runtime smoke check');
+  const runtimeSteps = jobs['runtime-boot']?.steps;
+  if (!Array.isArray(runtimeSteps) || runtimeSteps.length !== 2 ||
+      !stepMatches(runtimeSteps[0], checkout) ||
+      !stepMatches(runtimeSteps[1], { run: 'bash script/ci/runtime_boot_smoke.sh' })) {
+    report('runtime-boot', 'runtime-boot must check out the repository and run only the runtime smoke check');
+  }
+  const dockerBuild = jobs['call-docker-build'];
+  if (dockerBuild?.uses !== buildWorker.uses || !isDeepStrictEqual(dockerBuild.with, buildWorker.with) ||
+      Object.hasOwn(dockerBuild, 'steps')) {
+    report('docker-build-worker', 'call-docker-build must call the pinned build worker with the Gazebo runtime inputs');
   }
 
   for (const [id, work] of Object.entries(gateWork)) {
