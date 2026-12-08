@@ -52,7 +52,7 @@ for (const [name, id, mutate] of [
       jobs['publish-image'].needs = publishGates.filter((job) => job !== gate);
     }],
     [`publisher drops ${gate} success condition`, 'publish-condition', (jobs) => {
-      jobs['publish-image'].if = jobs['publish-image'].if.replace(`&& needs.${gate}.result == 'success'`, '');
+      jobs['publish-image'].if = jobs['publish-image'].if.replace(`needs.${gate}.result == 'success'`, 'true');
     }],
   ]),
   ['publisher admits an alternate event', 'publish-condition', (jobs) => {
@@ -137,3 +137,59 @@ test('tag pushes still trigger the workflow', (t) => {
   assert.equal(result.status, 1, result.stderr);
   assert.ok(result.stderr.includes('[tag-trigger]'), result.stderr);
 });
+
+const manualGuard = 'bash script/ci/check_republish.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"';
+
+test('manual tag dispatch can republish after verifying the existing release', () => {
+  const { jobs } = parse(readFileSync(join(root, '.github/workflows/main.yaml'), 'utf8'));
+  const publish = jobs['publish-image'];
+  assert.match(publish.if, /\|\| github.event_name == 'workflow_dispatch'\)/);
+  assert.ok(publish.steps.some((step) =>
+    step.if === "github.event_name == 'workflow_dispatch'" && step.run === manualGuard));
+});
+
+for (const [name, ids, mutate] of [
+  ['publisher loses all publication signals', ['publishing-jobs-are-identifiable'], ({ jobs }) => {
+    const publisher = jobs['publish-image'];
+    delete publisher.permissions;
+    publisher.steps = publisher.steps.filter((step) => !step.uses?.startsWith('docker/'));
+  }],
+  ['publisher drops the manual republish guard', ['manual-republish-guard'], ({ jobs }) => {
+    jobs['publish-image'].steps = jobs['publish-image'].steps.filter((step) => step.run !== manualGuard);
+  }],
+  ...[
+    { permissions: { packages: 'write' }, steps: [{ run: 'docker push ghcr.io/ycpss91255-lab/gazebo_web_viewer:latest' }] },
+    { steps: [{ run: 'docker push ghcr.io/ycpss91255-lab/gazebo_web_viewer:latest' }] },
+    { steps: [{ run: 'true' }], permissions: { packages: 'write' } },
+    { steps: [{ uses: 'docker/build-push-action@v7', with: { push: true } }] },
+    { uses: 'ycpss91255-lab/base/.github/workflows/release-worker.yaml@v0.43.0-rc9' },
+  ].map((publisher, index) => [
+    `unexpected publisher detected via ${['push and permission', 'push', 'permission', 'action', 'reusable workflow'][index]}`,
+    ['publishing-jobs-are-identifiable', 'publishing-job-is-behind-the-picture-gate'],
+    ({ jobs }) => {
+      jobs['sneaky-publish'] = {
+        if: "startsWith(github.ref, 'refs/tags/')",
+        ...(!publisher.uses && { 'runs-on': 'ubuntu-latest' }),
+        ...publisher,
+      };
+    },
+  ]),
+  ...['example-boot', 'mock-browser', 'arm64-runtime', 'commit-attribution'].map((gate) => [
+    `required work cannot be replaced with true in ${gate}`,
+    ['gate-job-work-step-is-unconditional'],
+    ({ jobs }) => { jobs[gate].steps.at(-1).run = 'true'; },
+  ]),
+  ...['paths', 'paths-ignore'].map((filter) => [
+    `tag push cannot declare ${filter}`,
+    ['tag-trigger-has-no-path-filter'],
+    ({ on }) => { on.push[filter] = ['nothing/**']; },
+  ]),
+]) {
+  test(name, (t) => {
+    const workflow = parse(readFileSync(join(root, '.github/workflows/main.yaml'), 'utf8'));
+    mutate(workflow);
+    const result = check([fixture(t, stringify(workflow))]);
+    assert.equal(result.status, 1, result.stderr);
+    for (const id of ids) assert.ok(result.stderr.includes(`[${id}]`), result.stderr);
+  });
+}

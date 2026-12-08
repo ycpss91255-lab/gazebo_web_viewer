@@ -8,6 +8,30 @@ const rollupGates = [
 const publishGates = ['ci-rollup', 'call-release', 'runtime-boot', 'verify-tag-on-main', 'chromium-e2e'];
 const tag = "github.ref_type == 'tag'";
 const push = "github.event_name == 'push'";
+const dispatch = "github.event_name == 'workflow_dispatch'";
+const publishEvent = `((${push} && needs.call-release.result == 'success') || ${dispatch})`;
+const pictureGate = 'chromium-e2e';
+const publishPermissions = ['contents', 'packages', 'deployments', 'pages', 'id-token', 'attestations'];
+const publishAction = /docker\/login-action|release-worker|action-gh-release|ncipollo\/release-action|pypa\/gh-action-pypi-publish/;
+const publishCommand = /\b(?:docker|podman|buildah|nerdctl)\s+(?:(?:image|compose|manifest)\s+)?push\b|\bdocker\s+(?:buildx\s+)?(?:build|bake)\b[^\n]*\s--push\b|\bgh\s+release\s+(?:create|upload|edit)\b|\b(?:npm|pnpm|yarn|cargo)\s+publish\b|\b(?:oras|crane|skopeo)\s+(?:push|copy)\b/i;
+const gateWork = {
+  'commit-attribution': {
+    env: {
+      EVENT_NAME: '${{ github.event_name }}',
+      BASE_SHA: '${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}',
+      HEAD_SHA: '${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}',
+    },
+    run: 'bash ./.base/script/ci/check_commit_attribution.sh',
+  },
+  'mock-browser': { run: 'docker build --target e2e-test .' },
+  'example-boot': { run: 'bash script/ci/example_boot.sh' },
+  'arm64-runtime': { run: 'docker build --platform linux/arm64 --target runtime-test .' },
+};
+const manualGuard = {
+  if: dispatch,
+  env: { GH_TOKEN: '${{ github.token }}' },
+  run: 'bash script/ci/check_republish.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"',
+};
 const version = 'bash script/ci/release_version.sh';
 const ancestry = `if ! git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main; then
   echo "::error::Tagged commit is not reachable from origin/main"
@@ -44,6 +68,22 @@ function requires(value, terms) {
   return isDeepStrictEqual(actual.sort(), [...terms].sort());
 }
 
+function publishes(job, workflowPermissions) {
+  const permissions = job?.permissions ?? workflowPermissions;
+  if (permissions === 'write-all' || publishPermissions.some((scope) => permissions?.[scope] === 'write')) {
+    return true;
+  }
+  const commandMatches = (value) => typeof value === 'string' && publishCommand.test(value.replace(/\\\r?\n/g, ''));
+  const envPublishes = (env) => mapping(env) && Object.values(env).some(commandMatches);
+  const steps = Array.isArray(job?.steps) ? job.steps : [];
+  return publishAction.test(job?.uses ?? '') || envPublishes(job?.env) || steps.some((step) => {
+    const pushInput = step?.with?.push;
+    return publishAction.test(step?.uses ?? '') ||
+      (pushInput != null && !['', 'false', '0', 'no', 'off'].includes(String(pushInput).trim().toLowerCase())) ||
+      commandMatches(step?.run) || envPublishes(step?.env);
+  });
+}
+
 function stepMatches(step, expected) {
   if (!mapping(step)) return false;
   const { name, ...body } = step;
@@ -73,6 +113,9 @@ function checkWorkflow(workflow, report) {
       tags.some((pattern) => typeof pattern !== 'string' || pattern.startsWith('!'))) {
     report('tag-trigger', 'the workflow must run on pushes of release tags');
   }
+  if (['paths', 'paths-ignore'].some((key) => Object.hasOwn(workflow.on?.push ?? {}, key))) {
+    report('tag-trigger-has-no-path-filter', 'the push trigger must not declare a path filter');
+  }
   const rollup = jobs['ci-rollup'] ?? {};
   const release = jobs['call-release'] ?? {};
   const publish = jobs['publish-image'] ?? {};
@@ -83,7 +126,8 @@ function checkWorkflow(workflow, report) {
     if (!needs(rollup).includes(id)) report('rollup-needs', `ci-rollup must need ${id}`);
   }
   if (condition(rollup.if) !== 'always()') report('rollup-always', 'ci-rollup must use if: always()');
-  if (!rollupAsserts(rollup)) report('rollup-results', 'ci-rollup must assert success for every dependency');
+  const assertsResults = rollupAsserts(rollup);
+  if (!assertsResults) report('rollup-results', 'ci-rollup must assert success for every dependency');
 
   if (!needs(release).includes('ci-rollup')) report('call-release-needs', 'call-release must need ci-rollup');
   if (!requires(release.if, [tag, push])) report('call-release-condition', 'call-release must run only on tag pushes');
@@ -91,11 +135,39 @@ function checkWorkflow(workflow, report) {
     if (!needs(publish).includes(id)) report('publish-needs', `publish-image must need ${id}`);
   }
   const publishTerms = [
-    '!cancelled()', "startsWith(github.ref, 'refs/tags/')", push,
-    ...publishGates.map((id) => `needs.${id}.result == 'success'`),
+    '!cancelled()', "startsWith(github.ref, 'refs/tags/')",
+    ...publishGates.filter((id) => id !== 'call-release').map((id) => `needs.${id}.result == 'success'`),
   ];
-  if (!requires(publish.if, publishTerms)) {
-    report('publish-condition', 'publish-image must require a tag push and success of every publication gate');
+  const publishExpression = typeof publish.if === 'string'
+    ? condition(publish.if).replace(/\n[ 	]*\|\|/g, ' ||')
+    : publish.if;
+  const eventSuffix = `&& ${publishEvent}`;
+  const publishCondition = typeof publishExpression === 'string' && publishExpression.endsWith(eventSuffix) &&
+    requires(publishExpression.slice(0, -eventSuffix.length), publishTerms);
+  if (!publishCondition) {
+    report('publish-condition', 'publish-image must require every publication gate and a successful release on tag pushes');
+  }
+  for (const [id, job] of Object.entries(jobs)) {
+    const known = id === 'call-release' || id === 'publish-image';
+    const publishing = publishes(job, workflow.permissions);
+    if (publishing !== known) {
+      report('publishing-jobs-are-identifiable', known
+        ? `${id} must carry evidence of publication`
+        : `${id} can publish outside the declared release jobs`);
+    }
+    if (!publishing) continue;
+    const behindPictureGate = id === 'call-release'
+      ? needs(release).includes('ci-rollup') && needs(rollup).includes(pictureGate) && assertsResults
+      : needs(job).includes(pictureGate) && (id === 'publish-image'
+        ? publishCondition
+        : requires(job.if, [...publishTerms, push, "needs.call-release.result == 'success'"]));
+    if (!behindPictureGate) {
+      report('publishing-job-is-behind-the-picture-gate', `${id} can publish without a successful ${pictureGate}`);
+    }
+  }
+
+  if (!stepMatches(publish.steps?.[1], manualGuard)) {
+    report('manual-republish-guard', 'publish-image must verify the tag and existing release on manual dispatch before pushing');
   }
 
   const checkerSteps = [checkout, { run: 'npm ci --ignore-scripts' }, { run: checker }, { run: tests }];
@@ -119,11 +191,21 @@ function checkWorkflow(workflow, report) {
       !stepMatches(verify?.[0], fullCheckout) ||
       !stepMatches(verify?.[1], { if: tag, run: `${version}\n${ancestry}\n` }) ||
       !stepMatches(publish.steps?.[0], checkout) ||
-      !stepMatches(publish.steps?.[1], { id: 'version', run: `${deriveVersion}\n` })) {
+      !stepMatches(publish.steps?.[2], { id: 'version', run: `${deriveVersion}\n` })) {
     report('tag-shape', 'tag validation must follow checkout in commit-attribution, verify-tag-on-main and publish-image');
   }
   if (!stepMatches(jobs['runtime-boot']?.steps?.[1], { run: 'bash script/ci/runtime_boot_smoke.sh' })) {
     report('runtime-boot', 'runtime-boot must run the runtime smoke check');
+  }
+
+  for (const [id, work] of Object.entries(gateWork)) {
+    const job = jobs[id];
+    const checkoutStep = id === 'commit-attribution' ? fullCheckout : checkout;
+    const workIndex = id === 'commit-attribution' ? 2 : 1;
+    if (!stepMatches(job?.steps?.[0], checkoutStep) || !stepMatches(job?.steps?.[workIndex], work) ||
+        (id === 'arm64-runtime' && job['runs-on'] !== 'ubuntu-24.04-arm')) {
+      report('gate-job-work-step-is-unconditional', `${id} must run its required CI work unconditionally`);
+    }
   }
 
   if (workflow.defaults?.run !== undefined || workflow.env !== undefined) {
@@ -162,7 +244,8 @@ function checkWorkflow(workflow, report) {
       const tagValidation = ['commit-attribution', 'verify-tag-on-main'].includes(id) && index === 1 && step.if === tag;
       const failureArtifact = id === 'chromium-e2e' && step.if === 'failure()' &&
         typeof step.uses === 'string' && step.uses.startsWith('actions/upload-artifact@') && !Object.hasOwn(step, 'run');
-      if (Object.hasOwn(step, 'if') && !tagValidation && !failureArtifact) {
+      const dispatchGuard = id === 'publish-image' && index === 1 && stepMatches(step, manualGuard);
+      if (Object.hasOwn(step, 'if') && !tagValidation && !failureArtifact && !dispatchGuard) {
         report('gate-step-condition', `${label} can skip required work`);
       }
     }
