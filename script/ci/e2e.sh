@@ -22,14 +22,8 @@ producer="viewer-producer-$suffix"
 capture_dir="${VIEWER_CAPTURE_DIR:-}"
 browser_image=mcr.microsoft.com/playwright:v1.52.0-noble
 capture_image=''
-pause_worker=''
 cleanup() {
   local status=$?
-  if [[ -n "$pause_worker" ]]; then
-    kill "$pause_worker" 2>/dev/null || true
-    wait "$pause_worker" 2>/dev/null || true
-    docker unpause "$producer" >/dev/null 2>&1 || true
-  fi
   if (( status != 0 )); then
     docker logs --tail 50 "$runtime" >&2 || true
     docker logs --tail 50 "$producer" >&2 || true
@@ -66,24 +60,10 @@ if [[ -n "$capture_dir" ]]; then
     --mount "type=bind,source=$world,target=/pendulum.sdf,readonly" \
     "$producer_image" gz-up stream
   capture_mount+=(--mount "type=bind,source=$capture_dir,target=/capture")
+  if [[ -n "${VIEWER_E2E_RENDER_DEVICE:-}" ]]; then
+    capture_mount+=(--device "$VIEWER_E2E_RENDER_DEVICE" -e VIEWER_E2E_RENDER_DEVICE)
+  fi
 
-  wait_for_marker() {
-    local marker="$1" attempts="$2"
-    for ((attempt=0; attempt<attempts; attempt++)); do
-      [[ -f "$capture_dir/$marker" ]] && return
-      sleep .25
-    done
-    echo "Timed out waiting for browser recording marker: $marker" >&2
-    return 1
-  }
-
-  (
-    wait_for_marker ready 300
-    docker pause "$producer"
-    wait_for_marker stalled 48
-    docker unpause "$producer"
-  ) &
-  pause_worker=$!
 else
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then
     docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" -f test/e2e/producer.Dockerfile -t "$producer_image" test/e2e
@@ -105,12 +85,7 @@ docker run --rm --init --network host --ipc host --label "owner=${VIEWER_E2E_OWN
     cd /work
     npm ci --workspaces=false --no-audit --no-fund
     if [[ -d /capture ]]; then
-      exec xvfb-run -a -s "-screen 0 800x600x24" node scene.mjs "$@" /capture
+      exec xvfb-run -a -s "-screen 0 640x480x24" node scene.mjs "$@" /capture
     fi
     node scene.mjs "$@"
   ' bash "$serve_port" "$ws_port" "$live_picture"
-
-if [[ -n "$pause_worker" ]]; then
-  wait "$pause_worker"
-  pause_worker=''
-fi

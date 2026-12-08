@@ -15,7 +15,7 @@ awk -v rate="${CANVAS_FPS:-60}" 'BEGIN {
 }' > "$VIEWER_CAPTURE_DIR/canvas.csv"
 CAPTURE
 cd "$work"
-export MJ_REAL_ORIGIN=http://127.0.0.1:1 MJ_DEMO_PID=$$
+export MJ_REAL_ORIGIN=http://127.0.0.1:1
 SOURCE_FPS=60 bash script/ci/record_demo.sh
 rate="$(ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate \
   -of csv=p=0 .demo-artifacts/demo.mp4)"

@@ -6,7 +6,7 @@ out="$PWD/.demo-artifacts"
 mkdir -p "$out"
 capture="$(mktemp -d "$out/.capture.XXXXXX")"
 trap 'rm -rf -- "$capture"' EXIT
-rm -f -- "$out/demo.mp4" "$out/demo.gif" "$out/source.framemd5"
+rm -f -- "$out/demo.mp4" "$out/demo.gif" "$out/source.framemd5" "$out/canvas.csv"
 VIEWER_CAPTURE_DIR="$capture" bash script/ci/e2e.sh
 
 media() {
@@ -35,6 +35,28 @@ media() {
   unique="$(awk '!/^#/ {print $NF}' source.framemd5 | sort -u | wc -l)"
   printf 'Source: %s frames, %s unique hashes, %s seconds\n' "$frames" "$unique" "$duration"
 
+  awk -F, '
+    NR == 1 { if ($0 != "ms,hash") exit 1; next }
+    NF != 2 || $1 !~ /^[0-9]+\.[0-9]+$/ || ($2 !~ /^[0-9a-f]+$/ || length($2) != 8) || $1 < 0 || $1 >= 10000 ||
+      (NR > 2 && $1 <= previous) { invalid = 1; exit 1 }
+    {
+      previous = $1
+      second = int($1 / 1000)
+      samples[second]++
+      if (!seen[second, $2]++) unique[second]++
+      if (!totalSeen[$2]++) totalUnique++
+    }
+    END {
+      if (invalid) exit 1
+      for (second = 0; second < 10; second++) {
+        printf "Canvas second %d: %d rAF samples, %d unique hashes\n", second + 1, samples[second], unique[second]
+        if (unique[second] < 55) failed = 1
+      }
+      printf "Canvas total: %d rAF samples, %d unique hashes, %.2f unique hashes/s\n", NR - 1, totalUnique, totalUnique / 10
+      exit failed
+    }
+  ' canvas.csv || { echo 'Expected at least 55 unique canvas hashes in each motion second' >&2; exit 1; }
+
   media ffmpeg -hide_banner -loglevel error -i demo.nut -an \
     -vf 'scale=640:-2,fps=60' -threads 4 -c:v libx264 -crf 24 -pix_fmt yuv420p \
     -movflags +faststart demo.mp4
@@ -59,4 +81,4 @@ media() {
     printf '%s: %s bytes, %s seconds, %s distinct frames\n' "$file" "$size" "$duration" "$distinct"
   done
 )
-mv -- "$capture/demo.mp4" "$capture/demo.gif" "$capture/source.framemd5" "$out/"
+mv -- "$capture/demo.mp4" "$capture/demo.gif" "$capture/source.framemd5" "$capture/canvas.csv" "$out/"
