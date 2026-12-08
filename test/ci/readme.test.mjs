@@ -4,6 +4,7 @@ import { test } from 'node:test';
 
 const files = ['README.md', ...['zh-TW', 'zh-CN', 'ja'].map((lang) => `doc/README.${lang}.md`)];
 const headings = [
+  ['Prerequisites', '先決條件', '先决条件', '前提条件'],
   ['Released image', '發布映像', '发布镜像', 'リリースイメージ'],
   ['Known limitations', '已知限制', '已知限制', '既知の制限'],
   ['Troubleshooting', '疑難排解', '故障排查', 'トラブルシューティング'],

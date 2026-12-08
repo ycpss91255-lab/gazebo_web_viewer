@@ -17,6 +17,13 @@ flowchart LR
 镜像阶段和模拟器集成方式请参阅[查看器架构决策](adr/0001-viewer-sidecar.md)。
 
 
+## 先决条件
+
+- 支持主机网络模式的 Docker 主机，用于运行下方的容器命令。
+- 正在运行的 Gazebo Harmonic 仿真和 gz-launch WebsocketServer。下方的 ROS 2 Jazzy 配置使用 `ros-jazzy-gz-launch-vendor`。
+- 支持 WebGL 的浏览器，且可以访问查看器的 HTTP 端点和 Gazebo 的 WebSocket 端点。
+- 如果使用 base 封装命令，请安装 `just` 并准备好 Docker Compose。
+
 ## 快速开始
 
 1. 在 ROS 2 Jazzy 环境中安装 `ros-jazzy-gz-launch-vendor`。加载 ROS 环境后，在两个终端中分别运行 `gz sim -s -r shapes.sdf` 和 `gz launch viewer.gzlaunch`。启动文件见[英文版](../README.md#quick-start)。仿真器在容器中运行时，使用 host 网络，并让两个进程使用相同的 `GZ_PARTITION`。

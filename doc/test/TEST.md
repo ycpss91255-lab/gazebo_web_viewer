@@ -41,5 +41,5 @@ The deployment smoke, `bash script/ci/runtime_boot_smoke.sh`, creates an isolate
 and checks the served index, environment, restart count, init parentage and SIGTERM.
 `docker build --target e2e-test .` runs the mocked handshake, checks production URL handling,
 exercises the 20-second handshake timeout, stall and wrong-key states, and asserts that the embedded example mounts its canvas
-inside its panel. `docker build --target devel-test .` runs the shell suite under kcov.
+inside its panel. `docker build --target devel-test .` runs the shell suite under kcov with minimum line coverage of 85% for the entrypoint and 27% for CI scripts.
 For a visual change, attach the verified MP4 inline in the PR body.

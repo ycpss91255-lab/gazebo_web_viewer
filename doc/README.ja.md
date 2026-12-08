@@ -17,6 +17,13 @@ flowchart LR
 イメージのステージとシミュレーターとの連携は、[ビューアーのアーキテクチャ決定記録](adr/0001-viewer-sidecar.md)を参照してください。
 
 
+## 前提条件
+
+- 以下のコンテナコマンドを実行するには、ホストネットワークに対応した Docker ホストが必要です。
+- Gazebo Harmonic のシミュレーションと gz-launch WebsocketServer を起動します。以下の ROS 2 Jazzy の手順では `ros-jazzy-gz-launch-vendor` を使用します。
+- ビューアの HTTP エンドポイントと Gazebo の WebSocket エンドポイントの両方にアクセスできる、WebGL 対応ブラウザーが必要です。
+- base のラッパーを使う場合は、`just` と Docker Compose を用意します。
+
 ## クイックスタート
 
 1. ROS 2 Jazzy 環境に `ros-jazzy-gz-launch-vendor` をインストールします。ROS 環境を読み込んだ別々の端末で `gz sim -s -r shapes.sdf` と `gz launch viewer.gzlaunch` を実行します。起動ファイルは[英語版](../README.md#quick-start)にあります。コンテナーで Gazebo を動かす場合は host ネットワークを使い、両方のプロセスに同じ `GZ_PARTITION` を指定します。
