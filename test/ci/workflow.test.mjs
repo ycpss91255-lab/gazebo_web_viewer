@@ -53,13 +53,22 @@ test('demo recording and attachment are local PR steps', () => {
   assert.doesNotMatch(JSON.stringify(jobs), /record_demo\.sh|post_demo\.sh|DEMO_VIDEO_TOKEN/);
 });
 
+test('publishing requires the real Gazebo browser picture check', () => {
+  const { jobs } = workflow();
+  const e2e = jobs['chromium-e2e'].steps.find(({ run }) => run?.includes('e2e.sh'));
+  assert.match(e2e.run, /e2e\.sh --require-live-picture/);
+  const publish = jobs['publish-image'];
+  assert.ok(publish.needs.includes('chromium-e2e'));
+  assert.match(publish.if, /needs\.chromium-e2e\.result == 'success'/);
+});
+
 test('version tags release and publish the runtime image after the rollup', () => {
   const { on, jobs } = workflow();
   assert.equal(on.push.tags.length, 2);
   assert.deepEqual(jobs['call-release'].needs, ['ci-rollup']);
   assert.match(jobs['call-release'].uses, /release-worker\.yaml@v0\.43\.0-rc9$/);
   const publish = jobs['publish-image'];
-  assert.deepEqual(publish.needs, ['ci-rollup', 'call-release', 'runtime-boot', 'verify-tag-on-main']);
+  assert.deepEqual(publish.needs, ['ci-rollup', 'call-release', 'runtime-boot', 'verify-tag-on-main', 'chromium-e2e']);
   assert.match(jobs['verify-tag-on-main'].steps.at(-1).run, /merge-base --is-ancestor/);
   assert.match(publish.steps.find(({name}) => name === 'Verify manual republish').run, /check_republish.sh/);
   assert.match(publish.if, /refs\/tags\//);

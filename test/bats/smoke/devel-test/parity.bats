@@ -147,3 +147,26 @@ SH
   [ "$status" -eq 1 ] || { printf 'Mutated report unexpectedly passed:\n%s\n' "$output"; return 1; }
   [[ "$output" == *'(minimum 27%)'* ]]
 }
+
+@test "browser e2e passes the live picture flag and rejects unknown options" {
+  export DOCKER_CALLS="$BATS_TEST_TMPDIR/docker-calls"
+  cat > "$BATS_TEST_TMPDIR/docker" <<'DOCKER'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$DOCKER_CALLS"
+DOCKER
+  chmod +x "$BATS_TEST_TMPDIR/docker"
+  export PATH="$BATS_TEST_TMPDIR:$PATH"
+  export VIEWER_RUNTIME_IMAGE=fixture-runtime VIEWER_PRODUCER_IMAGE=fixture-producer
+  export E2E_WS_PORT=1234 E2E_SERVE_PORT=5678
+
+  run bash script/ci/e2e.sh --require-live-picture
+  [ "$status" -eq 0 ]
+  grep -F 'bash 5678 1234 true' "$DOCKER_CALLS"
+  grep -F 'pendulum.sdf,target=/pendulum.sdf,readonly' "$DOCKER_CALLS"
+
+  : > "$DOCKER_CALLS"
+  run bash script/ci/e2e.sh --unrecognized
+  [ "$status" -eq 2 ]
+  [[ "$output" == *--unrecognized* ]]
+  [ ! -s "$DOCKER_CALLS" ]
+}

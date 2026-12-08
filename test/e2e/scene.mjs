@@ -30,7 +30,7 @@ function pixelVariance(png) {
   return squared / count - (sum / count) ** 2;
 }
 
-const [servePort, websocketPort, captureDir] = process.argv.slice(2);
+const [servePort, websocketPort, livePicture, captureDir] = process.argv.slice(2);
 await Promise.all([waitForPort(servePort), waitForPort(websocketPort)]);
 const browser = await chromium.launch({
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
@@ -57,14 +57,17 @@ try {
   assert.equal(await canvas.evaluate((element) => element.width), 800);
   const variance = pixelVariance(PNG.sync.read(await canvas.screenshot()));
   assert.ok(variance > 10, `Expected a rendered scene, got pixel variance ${variance}`);
-  if (captureDir) {
+  if (captureDir || livePicture === 'true') {
     const first = await canvas.screenshot();
     let moving = false;
     for (let attempt = 0; attempt < 10 && !moving; attempt++) {
       await setTimeout(150);
       moving = !first.equals(await canvas.screenshot());
     }
-    assert.ok(moving, 'Gazebo must visibly move the scene before the stream is paused');
+    assert.ok(moving, 'Gazebo must visibly move the rendered scene');
+    console.log('Verified live Gazebo motion in the rendered canvas');
+  }
+  if (captureDir) {
     await setTimeout(1050);
     await writeFile(`${captureDir}/ready`, '');
     const stalled = page.locator('#status[data-status="stalled"]');

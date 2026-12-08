@@ -2,6 +2,15 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
+case "${1:-}" in
+  '') live_picture=false ;;
+  --require-live-picture) live_picture=true ;;
+  *)
+    printf 'Unsupported browser e2e option: %s\n' "$1" >&2
+    exit 2
+    ;;
+esac
+
 suffix="$$-$RANDOM"
 runtime_image="${VIEWER_RUNTIME_IMAGE:-gazebo-web-viewer:e2e-$suffix}"
 producer_image="${VIEWER_PRODUCER_IMAGE:-gazebo-web-viewer:harmonic-test-$suffix}"
@@ -32,10 +41,10 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then
-  docker build --target runtime -t "$runtime_image" .
+  docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --target runtime -t "$runtime_image" .
 fi
 
-producer_args=(--init --network host --name "$producer" --label owner=gazebo_web_viewer-r1
+producer_args=(--init --network host --name "$producer" --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}"
   -e "GZ_PARTITION=viewer-$suffix" -e "ROS_DOMAIN_ID=$((1 + RANDOM % 101))" -e "GZ_WS_PORT=$ws_port")
 capture_mount=()
 if [[ -n "$capture_dir" ]]; then
@@ -70,17 +79,18 @@ if [[ -n "$capture_dir" ]]; then
   pause_worker=$!
 else
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then
-    docker build -f test/e2e/producer.Dockerfile -t "$producer_image" test/e2e
+    docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" -f test/e2e/producer.Dockerfile -t "$producer_image" test/e2e
   fi
   docker run -d "${producer_args[@]}" \
     --mount "type=bind,source=$PWD/test/e2e/producer.sh,target=/producer.sh,readonly" \
+    --mount "type=bind,source=$PWD/test/e2e/pendulum.sdf,target=/pendulum.sdf,readonly" \
     --entrypoint bash "$producer_image" /producer.sh
 fi
 
-docker run -d --init --network host --name "$runtime" --label owner=gazebo_web_viewer-r1 \
+docker run -d --init --network host --name "$runtime" --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" \
   -e "SERVE_PORT=$serve_port" -e "GZ_WS_PORT=$ws_port" "$runtime_image"
 
-docker run --rm --init --network host --ipc host --label owner=gazebo_web_viewer-r1 "${capture_mount[@]}" \
+docker run --rm --init --network host --ipc host --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" "${capture_mount[@]}" \
   --mount "type=bind,source=$PWD,target=/input,readonly" \
   mcr.microsoft.com/playwright:v1.52.0-noble bash -euc '
     mkdir /work
@@ -89,7 +99,7 @@ docker run --rm --init --network host --ipc host --label owner=gazebo_web_viewer
     npm ci --workspaces=false --no-audit --no-fund
     if [[ -d /capture ]]; then set -- "$@" /capture; fi
     node scene.mjs "$@"
-  ' bash "$serve_port" "$ws_port"
+  ' bash "$serve_port" "$ws_port" "$live_picture"
 
 if [[ -n "$pause_worker" ]]; then
   wait "$pause_worker"

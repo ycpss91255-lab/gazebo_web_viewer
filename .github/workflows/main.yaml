@@ -48,8 +48,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
-      - name: Render shapes in Chromium using software WebGL
-        run: bash script/ci/e2e.sh 2>&1 | tee "$RUNNER_TEMP/viewer-e2e.log"
+      - name: Verify a live Gazebo picture in Chromium
+        run: bash script/ci/e2e.sh --require-live-picture 2>&1 | tee "$RUNNER_TEMP/viewer-e2e.log"
         shell: bash
       - name: Upload browser and container logs
         if: failure()
@@ -153,11 +153,11 @@ jobs:
       archive_name_prefix: gazebo_web_viewer
 
   publish-image:
-    needs: [ci-rollup, call-release, runtime-boot, verify-tag-on-main]
+    needs: [ci-rollup, call-release, runtime-boot, verify-tag-on-main, chromium-e2e]
     if: >-
       !cancelled() && startsWith(github.ref, 'refs/tags/')
       && needs.ci-rollup.result == 'success' && needs.runtime-boot.result == 'success'
-      && needs.verify-tag-on-main.result == 'success'
+      && needs.verify-tag-on-main.result == 'success' && needs.chromium-e2e.result == 'success'
       && ((github.event_name == 'push' && needs.call-release.result == 'success')
           || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
