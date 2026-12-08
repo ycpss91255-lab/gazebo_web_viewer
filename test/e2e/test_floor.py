@@ -27,8 +27,8 @@ class FloorTest(unittest.TestCase):
                                      [1, 1, 0.02])
                     color = [0.62, 0.62, 0.64, 1] if (i + j) % 2 == 0 else [0.15, 0.15, 0.17, 1]
                     material = tile.find("material")
-                    for channel in ("ambient", "diffuse"):
-                        self.assertEqual(list(map(float, material.findtext(channel).split())), color)
+                    self.assertIsNone(material.find("ambient"))
+                    self.assertEqual(list(map(float, material.findtext("diffuse").split())), color)
                     metal = material.find("pbr/metal")
                     self.assertEqual(float(metal.findtext("roughness")), 0.7)
                     self.assertEqual(float(metal.findtext("metalness")), 0)
