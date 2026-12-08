@@ -6,13 +6,34 @@ from pathlib import Path
 
 
 HOME_NAMES = {"alice", "bob", "runner", "user"}
+LOGIN_NAMES = HOME_NAMES | {"root", "nobody"}
+CONTAINER_PREFIXES = LOGIN_NAMES | {"gazebo", "mujoco"}
 IMAGE_NAMESPACES = {
     "docker.io": {"library", "local", "osrf", "ros", "ycpss91255-lab", "jrottenberg", "my"},
     "ghcr.io": {"ycpss91255-lab"},
     "mcr.microsoft.com": {"playwright"},
 }
 SCRATCH_PATH = re.compile(r"/tmp/" r"claude")
-HOME_PATH = re.compile(r"/home/([\w.-]+)/")
+NAME = r"[a-zA-Z_][\w.-]*"
+HOME_PATH = re.compile(rf"/(?:home|Users)/({NAME})")
+LOGIN_PREFIXES = (
+    r"\b(?:USER|USER_NAME|USER_GROUP)\s*=\s*",
+    r"\$\{(?:USER_NAME|USER_GROUP)\}\s*=\s*",
+    r"\buser\s*:\s*",
+    r"\b(?:uid|gid)=\d+\(",
+    r"(?:--chown=|\bchown\s+(?=[\x22\x27]?[\w.-]+:))",
+)
+LOGIN = re.compile(
+    rf"(?:{'|'.join(LOGIN_PREFIXES)})['\x22]?(?P<user>{NAME})(?::(?P<group>{NAME}))?"
+)
+PROCESS_USER = re.compile(
+    rf"^\s*(?:({NAME})\s+\d+\s+(?:\d+\.\d+\s+\d+\.\d+|\d+\s+\d+)"
+    rf"|\d+\s+({NAME})\s+\d+\s+-?\d+)\s"
+)
+CONTAINER = re.compile(
+    r"(?i)(?:(?:--name[= ]|\bcontainer\s+)[`'\x22]?|`)"
+    r"([\w.-]+?)[-_](?:gazebo|mujoco)[-_][\w.-]+"
+)
 BUILD_COMMAND = re.compile(r"\bdocker\s+(?:(?:buildx|image)\s+)?build\b")
 DOCKER_TAG = re.compile(r"\bdocker\s+(?:image\s+)?tag\s+(\S+(?:\s+\S+)?)")
 IMAGE_CONTEXT = re.compile(
@@ -25,10 +46,24 @@ BUILD_TAG = re.compile(r"(?<!\S)(?:-t|--tag)(?:\s+|=)")
 INLINE_TAGS = re.compile(r"^\s*tags:\s*")
 TAGS_BLOCK = re.compile(r"^(\s*)tags:\s*(?:[|>][-+]?\s*)?$")
 COMPONENT = r"[a-z0-9]+(?:[._-]+[a-z0-9]+)*"
-IMAGE_REFERENCE = re.compile(
-    rf"(?<![\w./$:@-])(?P<path>(?:{COMPONENT}(?::[0-9]+)?/)+{COMPONENT})"
-    r"(?=[:@\s,`'\x22\])}]|$)"
+IMAGE_PATH = rf"(?<![\w./$:@-])(?P<path>(?:{COMPONENT}(?::[0-9]+)?/)+{COMPONENT})"
+IMAGE_REFERENCE = re.compile(IMAGE_PATH + r"(?=[:@\s,`'\x22\])}]|$)")
+TAGGED_IMAGE = re.compile(
+    IMAGE_PATH + r":[\w][\w.-]{0,127}(?![\w./:-])",
+    re.ASCII,
 )
+SOURCE_LOCATION = re.compile(r"\.(?:[cm]?js|json|md|py|sh|ts|ya?ml)(?:\.example)?:\d+(?:-\d+)?\.?$")
+
+
+def prose_image_paths(line):
+    for match in TAGGED_IMAGE.finditer(line):
+        path = match["path"]
+        first = path.split("/", 1)[0]
+        if path.count("/") > 1 and "." not in first and ":" not in first and first != "localhost":
+            continue
+        if SOURCE_LOCATION.search(match[0]):
+            continue
+        yield path
 
 
 def image_namespace_allowed(path):
@@ -51,6 +86,15 @@ def violations(content):
         if any(name not in HOME_NAMES for name in HOME_PATH.findall(line)):
             yield number, "home directory outside the allowlist"
 
+        accounts = [name for match in LOGIN.finditer(line) for name in match.groups()]
+        process = PROCESS_USER.match(line)
+        if process:
+            accounts.extend(process.groups())
+        if any(name and name not in LOGIN_NAMES for name in accounts):
+            yield number, "login or group outside the allowlist"
+        if any(name not in CONTAINER_PREFIXES for name in CONTAINER.findall(line)):
+            yield number, "container name has a non-neutral prefix"
+
         build = continuing_build or BUILD_COMMAND.search(line) is not None
         continuing_build = build and line.rstrip().endswith("\\")
         if tags_indent is not None and line.strip():
@@ -67,11 +111,9 @@ def violations(content):
             candidates.append(line[inline_tags.end():])
         if tags_indent is not None:
             candidates.append(line)
-        if any(
-            not image_namespace_allowed(ref["path"])
-            for candidate in candidates
-            for ref in IMAGE_REFERENCE.finditer(candidate)
-        ):
+        paths = list(prose_image_paths(line))
+        paths.extend(ref["path"] for candidate in candidates for ref in IMAGE_REFERENCE.finditer(candidate))
+        if any(not image_namespace_allowed(path) for path in paths):
             yield number, "Docker image namespace outside the allowlist"
         block = TAGS_BLOCK.match(line)
         if block:
@@ -84,6 +126,9 @@ def main():
     tracked = subprocess.check_output(
         ["git", "ls-files", "-z", "--", ".", ":(top,exclude).base"]
     )
+    if not tracked:
+        print("No tracked files to check for local identifiers.", file=sys.stderr)
+        return 1
     failed = False
     for entry in filter(None, tracked.split(b"\0")):
         path = Path(os.fsdecode(entry))

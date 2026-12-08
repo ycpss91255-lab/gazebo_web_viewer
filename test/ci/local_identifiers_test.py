@@ -53,6 +53,57 @@ class LocalIdentifiersTest(unittest.TestCase):
                 self.assertIn(f"{filename}:{len(body.splitlines())}:", result.stderr)
         self.assertNotIn("jdoe", result.stderr)
 
+    def test_rejects_tags_in_prose_commands_and_tables(self):
+        lines = [
+            f"Run the image {IMAGE} locally.",
+            f"Use `{IMAGE}` image.",
+            f"docker run --rm {IMAGE}",
+            f"docker pull {IMAGE}",
+            f"docker push {IMAGE}",
+            f"| runtime | {IMAGE} |",
+            f"Images `docker.io/{IMAGE}` and `local/viewer:runtime`.",
+            f"image {IMAGE}",
+            SCRATCH,
+        ]
+        self.write("examples.md", "\n".join(lines))
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 1)
+        missing = [
+            number for number in range(1, len(lines) + 1)
+            if f"examples.md:{number}:" not in result.stderr
+        ]
+        self.assertEqual(missing, [])
+
+    def test_rejects_home_login_and_container_identifiers(self):
+        name = "jdoe"
+        lines = [
+            f"/home/{name}",
+            f"/Users/{name}/workspace",
+            f"USER={name}",
+            f"id output uid=1000({name}) gid=1000({name})",
+            f"--chown={name}:{name}",
+            f'chown "{name}:{name}" /app',
+            f"user : {name} (uid=1000)",
+            f"${{USER_NAME}} = {name}",
+            f"{name} 1234 0.0 0.1 4000 2000 ? S 12:00 0:00 gazebo",
+            f"1234 {name} 20 0 1000 200 100 S 0.0 0.1 0:00.01 gazebo",
+            f"docker run --name {name}-gazebo-runtime local/viewer:runtime",
+            f"Container `{name}-gazebo-runtime`",
+            f"Started `{name}-mujoco-runtime`",
+        ]
+        self.write("logs.txt", "\n".join(lines))
+        result = self.run_checker()
+        missing = [
+            number for number in range(1, len(lines) + 1)
+            if f"logs.txt:{number}:" not in result.stderr
+        ]
+        self.assertEqual(missing, [])
+
+    def test_rejects_empty_checkout(self):
+        result = self.run_checker()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("No tracked files", result.stderr)
+
     def test_allows_neutral_references_and_ignores_untracked_and_vendor_files(self):
         self.write(".base/fixture.log", f"{SCRATCH} {HOME}\n")
         self.write("untracked.log", f"{SCRATCH} {HOME}\n", tracked=False)
