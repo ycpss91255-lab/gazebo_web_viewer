@@ -1,9 +1,11 @@
 import { SceneManager } from 'gzweb';
-import { buildTarget, describeError } from './target.js';
+import { buildTarget, describeError, isAuthRejection } from './target.js';
+
+import { watchUpdates } from './liveness.js';
 
 export { buildTarget, describeError };
 
-/** @typedef {'connecting' | 'connected' | 'scene-ready' | 'disconnected' | 'error'} Status */
+/** @typedef {'connecting' | 'connected' | 'scene-ready' | 'disconnected' | 'error' | 'stalled' | 'ended' | 'auth-rejected'} Status */
 /** @typedef {{ status: Status, message?: string }} StatusEvent */
 
 let nextId = 0;
@@ -34,6 +36,23 @@ export function connect(target, canvasEl) {
     events.dispatchEvent(new CustomEvent('status', { detail: event }));
   }
 
+  const transport = manager.transport;
+  let ready = false;
+  const activity = watchUpdates((status) => publish({ status }));
+
+  // SceneManager has installed its callbacks before Transport reports ready.
+  function trackSceneTopics() {
+    for (const suffix of ['dynamic_pose/info', 'scene/info']) {
+      const topic = transport.getSubscribedTopics().get(`/world/${transport.getWorld()}/${suffix}`);
+      if (!topic) continue;
+      const receive = topic.cb;
+      topic.cb = (message) => {
+        receive(message);
+        if (ready) activity.update();
+      };
+    }
+  }
+
   // The public observable collapses all states other than ready into false.
   // The pinned build exposes its Transport as an ordinary property.
   const subscription = manager.transport.getConnectionStatus().subscribe((/** @type {string} */ status) => {
@@ -42,7 +61,12 @@ export function connect(target, canvasEl) {
       publish({ status });
     } else if (status === 'ready') {
       // SceneManager queues its first render while handling the scene message.
-      frame = requestAnimationFrame(() => publish({ status: 'scene-ready' }));
+      frame = requestAnimationFrame(() => {
+        trackSceneTopics();
+        ready = true;
+        activity.update();
+        publish({ status: 'scene-ready' });
+      });
     } else if (status === 'error') {
       cancelAnimationFrame(frame);
       publish({ status, message: describeError(undefined) });
@@ -57,6 +81,19 @@ export function connect(target, canvasEl) {
     try {
       const { url, authKey } = buildTarget(target);
       manager.connect(url, authKey);
+      if (authKey) {
+        const socket = transport.ws;
+        const receive = socket.onmessage;
+        socket.onmessage = async (event) => {
+          if (current.status === 'connecting' && event.data instanceof Blob && event.data.size === 7) {
+            if (await isAuthRejection(event.data)) {
+              publish({ status: 'auth-rejected', message: 'Authentication rejected' });
+              return;
+            }
+          }
+          if (!disposed) receive.call(socket, event);
+        };
+      }
       started = true;
       resize.observe(viewport);
     } catch (error) {
@@ -77,6 +114,7 @@ export function connect(target, canvasEl) {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(frame);
+      activity.dispose();
       resize.disconnect();
       subscription.unsubscribe();
       try {

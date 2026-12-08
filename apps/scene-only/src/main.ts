@@ -35,6 +35,16 @@ function start() {
         retryDelay = 1000;
         show(status, 'Scene ready');
         break;
+      case 'stalled':
+        show(status, 'Gazebo stopped sending updates — waiting…');
+        break;
+      case 'ended':
+        reconnect('Gazebo stream ended', 'ended');
+        break;
+      case 'auth-rejected':
+        stop();
+        show(status, message ?? 'Authentication rejected');
+        break;
       case 'error':
       case 'disconnected':
         reconnect(message ?? 'Disconnected from Gazebo');
@@ -42,9 +52,9 @@ function start() {
     }
   });
 
-  function reconnect(reason: string) {
+  function reconnect(reason: string, status = 'disconnected') {
     stop();
-    show('disconnected', `${reason}. Retrying in ${retryDelay / 1000} s…`);
+    show(status, `${reason}. Retrying in ${retryDelay / 1000} s…`);
     retry = window.setTimeout(start, retryDelay);
     retryDelay = Math.min(16000, retryDelay * 2);
   }

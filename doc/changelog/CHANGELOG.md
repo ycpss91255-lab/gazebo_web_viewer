@@ -10,3 +10,6 @@
 - Added a required headless Chromium rendering check for PRs and merge groups, with logs on failure.
 - Added locally verifiable MP4 and GIF recordings and an inline PR video attachment.
 - Updated the WebSocket protobuf and SDF XML parser dependencies within the pinned gzweb integration.
+- Added Gazebo stall recovery and terminal authentication errors.
+- Added the embedded example, mocked Chromium tests, deployment smoke and shell coverage.
+- Added release ancestry and manual republish guards.

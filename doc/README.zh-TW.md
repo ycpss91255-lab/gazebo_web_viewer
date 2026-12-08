@@ -29,6 +29,28 @@ docker run --rm --init --network host gazebo-web-viewer:local
 
 若 URDF 網格來自套件，請將套件的上層目錄加入兩個 Gazebo 程序的 `GZ_SIM_RESOURCE_PATH`，讓 WebsocketServer 能提供 `model://` 資源。
 
+使用 base 工具時，先套用設定，再建置並啟動 runtime。
+
+```sh
+just docker setup apply
+just docker build
+just docker run -t runtime -d
+```
+
+## 發布映像
+
+維護者發布版本後，使用瀏覽器可連線的 Gazebo 主機啟動固定版本映像。
+
+```sh
+docker run --rm -d --init --network host -e GZ_WS_HOST=192.0.2.10 ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0
+```
+
+| 來源標籤 | 容器標籤 |
+| --- | --- |
+| `v0.1.0` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` |
+
+Gazebo 的 stream 啟動掛鉤會以背景模式、主機網路及專案專用容器名稱啟動固定版本。可用 `GZ_VIEWER_IMAGE` 指定本機映像。若有 `config/host.yaml`，會以唯讀方式掛載，停止時會移除 viewer 容器。`GZ_SKIP_STREAM_POST_RUN=1` 可略過啟動，`POST_RUN_DRYRUN=1` 可列印啟動命令。
+
 ## 設定
 
 | 環境變數 | 預設值 | 可用值 |
@@ -37,6 +59,13 @@ docker run --rm --init --network host gazebo-web-viewer:local
 | `GZ_WS_PORT` | `9002` | 1–65535 的整數，無前導零 |
 | `GZ_WS_AUTH_KEY` | 空字串 | 選用的伺服器金鑰，字元 `A-Za-z0-9._~-` |
 | `SERVE_PORT` | `5173` | 同上列連接埠格式，或 `tcp://<host>:<port>` |
+| `EXAMPLE_PORT` | `8080` | 嵌入式範例的 HTTP 埠 |
+| `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | 主機設定檔路徑 |
+| `VIEWER_APP_DIR` | `/app` | 冒煙測試覆寫應用程式目錄 |
+| `HOME` | `/home/user` | 基礎映像階段設定的容器使用者家目錄 |
+| `PLAYWRIGHT_BROWSERS_PATH` | `/ms-playwright` | 瀏覽器測試映像的瀏覽器安裝路徑 |
+| `NO_UPDATE_CHECK` | `1` | 關閉靜態伺服器的版本檢查 |
+| `GZ_VIEWER_IMAGE` | `ghcr.io/ycpss91255-lab/gazebo_web_viewer:0.1.0` | Gazebo stream 掛鉤的映像覆寫 |
 
 將[範例](../config/host.yaml.example)複製到 `config/host.yaml` 後，可唯讀掛載至容器的 `/etc/host.yaml`。非空白的 `network.public_ip` 優先於 `GZ_WS_HOST`。連接埠由環境變數設定。無效設定會以狀態碼 1 結束。
 
@@ -52,6 +81,29 @@ docker run --rm --init --network host gazebo-web-viewer:local
 | --- | --- | --- |
 | ROS 2 Jazzy / Gazebo Harmonic（gz-sim 8、gz-launch 7） | gzweb 3.0.2、支援 WebGL 的 Chromium | 已驗證 |
 | 其他 Gazebo 版本 | gzweb 3.0.2 | 尚未測試 |
+
+## 已知限制
+
+已驗證 Gazebo Harmonic。瀏覽器需要 WebGL。設定的驗證金鑰可從 JS 套件讀取。模擬器與 WebsocketServer 必須使用相同的 `GZ_PARTITION`。
+
+## 疑難排解
+
+連線遭拒或逾時時，檢查瀏覽器能否連上 WebSocket。遠端瀏覽器需要可達的 `network.public_ip`。環境變數或 host YAML 無效時，容器會以狀態碼 1 結束。使用 F12 查看瀏覽器主控台，並用 `docker logs` 查看啟動錯誤。更新中斷五秒會顯示等待訊息，十五秒後重新連線。驗證金鑰遭拒時請修正設定。
+
+## 冒煙測試
+
+測試涵蓋 HTTP 套件、模擬握手、更新中斷、驗證錯誤與實際 Harmonic 畫面。從儲存庫根目錄執行。
+
+```sh
+docker build --target runtime-test .
+docker build --target e2e-test .
+bash script/ci/runtime_boot_smoke.sh
+bash script/ci/e2e.sh
+```
+
+## 範例
+
+嵌入式網站範例將場景呈現在網頁面板內，預設使用 8080 埠。 [↗](../examples/embedded-site-demo/README.zh-TW.md)
 
 ## CI 與發行
 

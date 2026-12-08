@@ -12,9 +12,12 @@ const requiredJobs = {
   ATTRIBUTION: 'commit-attribution',
   DOCKER_BUILD: 'call-docker-build',
   CHROMIUM: 'chromium-e2e',
+  RUNTIME_BOOT: 'runtime-boot',
+  MOCK_BROWSER: 'mock-browser',
+  TAG_MAIN: 'verify-tag-on-main',
 };
 
-test('the rollup requires only attribution, Docker build, and Chromium to succeed', () => {
+test('the rollup requires all required build, runtime, browser, and tag checks to succeed', () => {
   const { on, jobs } = workflow();
   assert.deepEqual(on.merge_group.types, ['checks_requested']);
   for (const event of ['push', 'pull_request', 'merge_group']) {
@@ -54,7 +57,9 @@ test('version tags release and publish the runtime image after the rollup', () =
   assert.deepEqual(jobs['call-release'].needs, ['ci-rollup']);
   assert.match(jobs['call-release'].uses, /release-worker\.yaml@v0\.43\.0-rc9$/);
   const publish = jobs['publish-image'];
-  assert.deepEqual(publish.needs, ['ci-rollup', 'call-release']);
+  assert.deepEqual(publish.needs, ['ci-rollup', 'call-release', 'runtime-boot', 'verify-tag-on-main']);
+  assert.match(jobs['verify-tag-on-main'].steps.at(-1).run, /merge-base --is-ancestor/);
+  assert.match(publish.steps.find(({name}) => name === 'Verify manual republish').run, /check_republish.sh/);
   assert.match(publish.if, /refs\/tags\//);
   assert.equal(publish.permissions.packages, 'write');
   const build = publish.steps.find(({ uses }) => uses?.startsWith('docker/build-push-action@'));
@@ -65,6 +70,7 @@ test('version tags release and publish the runtime image after the rollup', () =
 
 test('release versions accept version tags and reject malformed tags', () => {
   for (const [tag, version] of [
+    ['v0.1.0', '0.1.0'],
     ['v1.2.3', '1.2.3'],
     ['v1.2.3-rc.1', '1.2.3-rc.1'],
     ['main', null],

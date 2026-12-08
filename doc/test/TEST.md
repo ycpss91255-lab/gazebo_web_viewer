@@ -17,7 +17,7 @@ Run `node --test test/ci/workflow.test.mjs` after `npm ci` to exercise the CI ro
 
 The `chromium-e2e` job runs on pull requests, merge groups, pushes, and manual runs. Its failure artifact contains output from the Chromium assertions and Gazebo and viewer container logs. `ci-rollup` requires the build, attribution, and Chromium jobs to succeed.
 
-Before submitting a PR, run `bash script/ci/record_demo.sh` locally to reuse the E2E producer and browser for recording. It waits for a rendered scene, moves the camera, and checks that the scene is still ready. FFmpeg encodes the last ten seconds to a 640-pixel-wide H.264 MP4 and a 10 fps GIF. The script checks duration and distinct decoded frames and enforces limits of 9.5 MB and 5 MB, respectively. It uses local FFmpeg and ffprobe when available and otherwise uses the pinned encoder container. Successful runs leave `.demo-artifacts/demo.mp4` and `.demo-artifacts/demo.gif`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
+Before submitting a PR, run `bash script/ci/record_demo.sh` locally with a Gazebo main checkout at `../gazebo` or set `GAZEBO_SRC` to that checkout. The recorder uses the real stream stage and its pendulum world. It verifies pendulum motion, pauses the stream container until the stall message is visible, and verifies recovery after unpausing. You can reuse a locally built stream image by setting `VIEWER_PRODUCER_IMAGE`. FFmpeg encodes the last ten seconds to a 640-pixel-wide H.264 MP4 and a 10 fps GIF. The script checks duration and distinct decoded frames and enforces limits of 9.5 MB and 5 MB, respectively. It uses local FFmpeg and ffprobe when available and otherwise uses the pinned encoder container. Successful runs leave `.demo-artifacts/demo.mp4` and `.demo-artifacts/demo.gif`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
 
 After the rollup succeeds on a version tag, `call-release` creates the GitHub Release and `publish-image` builds and publishes the versioned runtime.
 
@@ -34,3 +34,10 @@ All five originally flagged packages contribute code to the browser bundle, as c
 | `uuid` | The bundled particle ID helper calls the legacy `uuid/v1` entry point without arguments | Kept at 3.4.0. The reported buffer advisory concerns v3/v5/v6, and that path is absent from the bundle. Modern UUID releases remove the legacy import used by three-nebula. |
 
 `npm audit --omit=dev` reports three moderate entries for the remaining dependency chain.
+
+The deployment smoke, `bash script/ci/runtime_boot_smoke.sh`, creates an isolated base setup
+and checks the served index, environment, restart count, init parentage and SIGTERM.
+`docker build --target e2e-test .` runs the mocked handshake, checks production URL handling,
+exercises the stall and wrong-key states, and asserts that the embedded example mounts its canvas
+inside its panel. `docker build --target devel-test .` runs the shell suite under kcov.
+For the PR, record and verify the local clip, then attach `./demo.mp4` inline in the PR body.

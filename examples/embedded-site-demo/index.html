@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Gazebo Embedded Scene</title>
+  <style>
+    body { margin: 0; background: #eef1f4; color: #182333; font: 16px system-ui, sans-serif; }
+    header, main { max-width: 64rem; margin: auto; padding: 1rem; }
+    h1 { margin: 0; font-size: 1.5rem; }
+    #scene-panel { position: relative; background: #20252b; min-height: 18rem; height: 65vh; overflow: hidden; border-radius: .5rem; }
+    #scene { position: absolute; inset: 0; }
+    #scene canvas { display: block; }
+    #status { position: absolute; top: 1rem; left: 1rem; margin: 0 1rem 0 0; padding: .65rem .9rem;
+      border-radius: .4rem; color: #fff; background: #14181ef0; }
+  </style>
+</head>
+<body>
+  <header><h1>Gazebo Embedded Scene</h1></header>
+  <main>
+    <section id="scene-panel" aria-label="Live Gazebo scene">
+      <div id="scene"></div>
+      <div id="status" role="status"></div>
+    </section>
+  </main>
+  <script type="module" src="../../apps/scene-only/src/main.ts"></script>
+</body>
+</html>
