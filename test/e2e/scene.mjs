@@ -65,6 +65,7 @@ try {
       moving = !first.equals(await canvas.screenshot());
     }
     assert.ok(moving, 'Gazebo must visibly move the scene before the stream is paused');
+    await setTimeout(1050);
     await writeFile(`${captureDir}/ready`, '');
     const stalled = page.locator('#status[data-status="stalled"]');
     await stalled.waitFor({ timeout: 10000 });
