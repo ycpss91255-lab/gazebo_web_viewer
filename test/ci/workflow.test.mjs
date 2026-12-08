@@ -14,6 +14,8 @@ const requiredJobs = {
   CHROMIUM: 'chromium-e2e',
   RUNTIME_BOOT: 'runtime-boot',
   MOCK_BROWSER: 'mock-browser',
+  EXAMPLE: 'example-boot',
+  ARM64: 'arm64-runtime',
   TAG_MAIN: 'verify-tag-on-main',
 };
 
@@ -89,4 +91,17 @@ test('release versions accept version tags and reject malformed tags', () => {
       assert.equal(run.stdout.trim(), version);
     }
   }
+});
+
+test('CI boots the example image and exercises the embedded scene in Chromium', () => {
+  const job = workflow().jobs['example-boot'];
+  assert.ok(job, 'missing example-boot job');
+  assert.equal(job.steps.at(-1).run, 'bash script/ci/example_boot.sh');
+});
+
+test('CI builds and smoke-tests the runtime natively on ARM64', () => {
+  const job = workflow().jobs['arm64-runtime'];
+  assert.ok(job, 'missing arm64-runtime job');
+  assert.equal(job['runs-on'], 'ubuntu-24.04-arm');
+  assert.equal(job.steps.at(-1).run, 'docker build --platform linux/arm64 --target runtime-test .');
 });

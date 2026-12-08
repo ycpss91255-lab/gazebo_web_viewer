@@ -14,6 +14,8 @@ flowchart LR
 ```
 
 ブラウザーがシーン、アセット、姿勢の更新を直接受信します。ページに接続状態が表示され、再接続は最大 16 秒の指数バックオフで行われます。ビューアーコンテナーに GPU は不要です。
+イメージのステージとシミュレーターとの連携は、[ビューアーのアーキテクチャ決定記録](adr/0001-viewer-sidecar.md)を参照してください。
+
 
 ## クイックスタート
 
@@ -81,6 +83,8 @@ Gazebo の stream フックは、ホストネットワークとプロジェク�
 | --- | --- | --- |
 | ROS 2 Jazzy / Gazebo Harmonic（gz-sim 8、gz-launch 7） | gzweb 3.0.2、WebGL 対応 Chromium | 確認済み |
 | 他の Gazebo リリース | gzweb 3.0.2 | 未検証 |
+GHCR では Linux AMD64 用のランタイムイメージを公開します。Linux ARM64 では `docker build --platform linux/arm64 --target runtime .` でローカルビルドできます。CI はネイティブ ARM64 で `runtime-test` ステージを実行します。
+
 
 ## 既知の制限
 
@@ -98,6 +102,7 @@ HTTP 配信、モックでの接続、更新の途絶、認証拒否、実際の
 docker build --target runtime-test .
 docker build --target e2e-test .
 bash script/ci/runtime_boot_smoke.sh
+bash script/ci/example_boot.sh
 bash script/ci/e2e.sh
 ```
 
@@ -109,7 +114,7 @@ bash script/ci/e2e.sh
 
 各 PR とマージキューでは、ヘッドレス Chromium のソフトウェア WebGL で Harmonic の `shapes.sdf` を描画します。
 
-PR を提出する前に、ローカルで `bash script/ci/record_demo.sh` を実行し、`.demo-artifacts/` に MP4 と GIF を生成して検証します。`gh pr create --attach .demo-artifacts/demo.mp4` または `gh pr edit <number> --attach .demo-artifacts/demo.mp4` で MP4 を添付します。
+ユーザーから見える動作を変更する PR では、ローカルで `bash script/ci/record_demo.sh` を実行し、`.demo-artifacts/` に MP4 と GIF を生成して検証します。`gh pr create --attach .demo-artifacts/demo.mp4` または `gh pr edit <number> --attach .demo-artifacts/demo.mp4` で MP4 を添付します。
 
 `v1.2.3` などのリリースタグでは同じ CI を実行し、GitHub Release を作成して、`ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3` を公開します。
 

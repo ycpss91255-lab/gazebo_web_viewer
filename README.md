@@ -14,6 +14,8 @@ flowchart LR
 ```
 
 The browser receives the scene, assets, and pose updates directly from the simulator's WebsocketServer. The page shows connection status and retries with exponential backoff up to 16 seconds. Neither the viewer container nor a video encoder needs a GPU.
+For the image stages and simulator integration, see the [viewer architecture decision](doc/adr/0001-viewer-sidecar.md).
+
 
 ## Quick start
 
@@ -89,6 +91,8 @@ Assign each viewer a distinct `SERVE_PORT`. For separate Gazebo worlds, also ass
 | --- | --- | --- |
 | ROS 2 Jazzy / Gazebo Harmonic (gz-sim 8, gz-launch 7) | gzweb 3.0.2, Chromium with WebGL | Verified |
 | Other Gazebo releases | gzweb 3.0.2 | Untested |
+The runtime image is published to GHCR for Linux AMD64. On Linux ARM64, build locally with `docker build --platform linux/arm64 --target runtime .`. CI runs the `runtime-test` stage on native ARM64.
+
 
 ## Known limitations
 
@@ -106,6 +110,7 @@ The runtime tests check the served bundle and lean image. The browser tests cove
 docker build --target runtime-test .
 docker build --target e2e-test .
 bash script/ci/runtime_boot_smoke.sh
+bash script/ci/example_boot.sh
 bash script/ci/e2e.sh
 ```
 
@@ -117,7 +122,7 @@ The embedded-site example renders the scene inside a page panel and defaults to 
 
 Every PR and merge-queue run renders the real Harmonic `shapes.sdf` world in headless Chromium with software WebGL.
 
-Before submitting a PR, run `bash script/ci/record_demo.sh` locally to generate and verify the MP4 and GIF in `.demo-artifacts/`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
+For a PR that changes user-visible behavior, run `bash script/ci/record_demo.sh` locally to generate and verify the MP4 and GIF in `.demo-artifacts/`. Attach the MP4 with `gh pr create --attach .demo-artifacts/demo.mp4` or `gh pr edit <number> --attach .demo-artifacts/demo.mp4`.
 
 A release tag such as `v1.2.3` runs the same CI, creates a GitHub Release, and publishes the runtime image as `ghcr.io/ycpss91255-lab/gazebo_web_viewer:1.2.3`.
 
