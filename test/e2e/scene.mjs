@@ -42,7 +42,7 @@ const browser = await chromium.launch({
 const errors = [];
 const sockets = [];
 try {
-  const viewport = captureDir ? { width: 640, height: 480 } : { width: 800, height: 600 };
+  const viewport = captureDir ? { width: 640, height: 360 } : { width: 800, height: 600 };
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   if (captureDir) await page.addInitScript(prepareCanvasCapture);
@@ -68,7 +68,7 @@ try {
     assert.ok(moving, 'Gazebo must visibly move the rendered scene');
     console.log('Verified live Gazebo motion in the rendered canvas');
   }
-  if (captureDir) await captureDemo(captureDir, viewport, page);
+  if (captureDir) await captureDemo(captureDir, page);
   assert.deepEqual(sockets, [`ws://127.0.0.1:${websocketPort}/`]);
   assert.deepEqual(errors, []);
   console.log(`scene-ready; canvas pixel variance ${variance.toFixed(2)}; injected WebSocket only; zero browser errors`);

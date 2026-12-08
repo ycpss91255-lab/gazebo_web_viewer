@@ -23,9 +23,10 @@ media() {
 
 (
   cd "$capture"
-  media ffmpeg -v error -i demo.nut -fps_mode passthrough -enc_time_base demux -f framemd5 source.framemd5
+  media ffmpeg -v error -i demo.ivf -fps_mode passthrough -enc_time_base demux -f framemd5 source.framemd5
   frames="$(awk '!/^#/ {count++} END {print count+0}' source.framemd5)"
-  duration="$(media ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 demo.nut)"
+  duration="$(media ffprobe -v error -show_entries packet=pts_time -of csv=p=0 demo.ivf |
+    awk 'NR == 1 {first = $1} {last = $1} END {printf "%.6f", last - first}')"
   if ! awk -v frames="$frames" -v duration="$duration" 'BEGIN {
     exit !(duration >= 9.8 && duration <= 10.2 && frames / duration >= 59 && frames / duration <= 61)
   }'; then
@@ -33,7 +34,7 @@ media() {
     exit 1
   fi
   unique="$(awk '!/^#/ {print $NF}' source.framemd5 | sort -u | wc -l)"
-  printf 'Source: %s frames, %s unique hashes, %s seconds\n' "$frames" "$unique" "$duration"
+  printf 'Browser VP8: %s frames, %s unique decoded hashes, %s seconds\n' "$frames" "$unique" "$duration"
 
   awk -F, '
     NR == 1 { if ($0 != "ms,hash") exit 1; next }
@@ -57,7 +58,7 @@ media() {
     }
   ' canvas.csv || { echo 'Expected at least 55 unique canvas hashes in each motion second' >&2; exit 1; }
 
-  media ffmpeg -hide_banner -loglevel error -i demo.nut -an \
+  media ffmpeg -hide_banner -loglevel error -i demo.ivf -an \
     -vf 'scale=640:-2,fps=60' -threads 4 -c:v libx264 -crf 24 -pix_fmt yuv420p \
     -movflags +faststart demo.mp4
   media ffprobe -v error -select_streams v:0 -show_entries stream=avg_frame_rate,nb_frames \

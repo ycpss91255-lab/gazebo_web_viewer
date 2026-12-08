@@ -7,8 +7,8 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/script/ci"
 cp "$recipe" "$work/script/ci/"
 cat > "$work/script/ci/e2e.sh" <<'CAPTURE'
-ffmpeg -v error -f lavfi -i "testsrc2=size=160x120:rate=$SOURCE_FPS" -t 10 \
-  -c:v ffv1 "$VIEWER_CAPTURE_DIR/demo.nut"
+ffmpeg -v error -f lavfi -i "testsrc=size=160x120:rate=$SOURCE_FPS" -t 10 \
+  -pix_fmt yuv420p -c:v libvpx "$VIEWER_CAPTURE_DIR/demo.ivf"
 awk -v rate="${CANVAS_FPS:-60}" 'BEGIN {
   print "ms,hash"
   for (i = 0; i < 600; i++) printf "%.6f,%08x\n", i * 1000 / 60, int(i * rate / 60)

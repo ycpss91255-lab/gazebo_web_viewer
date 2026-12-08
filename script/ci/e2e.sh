@@ -56,7 +56,7 @@ if [[ -n "$capture_dir" ]]; then
     docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
       --target stream -t "$producer_image" "$sim_source"
   fi
-  docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf \
+  docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf -e GZ_WS_PUBLICATION_HZ=120 \
     --mount "type=bind,source=$world,target=/pendulum.sdf,readonly" \
     "$producer_image" gz-up stream
   capture_mount+=(--mount "type=bind,source=$capture_dir,target=/capture")
@@ -85,7 +85,7 @@ docker run --rm --init --network host --ipc host --label "owner=${VIEWER_E2E_OWN
     cd /work
     npm ci --workspaces=false --no-audit --no-fund
     if [[ -d /capture ]]; then
-      exec xvfb-run -a -s "-screen 0 640x480x24" node scene.mjs "$@" /capture
+      exec xvfb-run -a -s "-screen 0 640x360x24" node scene.mjs "$@" /capture
     fi
     node scene.mjs "$@"
   ' bash "$serve_port" "$ws_port" "$live_picture"
