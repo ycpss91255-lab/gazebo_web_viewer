@@ -1,4 +1,5 @@
 import { SceneManager } from 'gzweb';
+import { frameExampleWorld } from './example-camera.js';
 import { buildTarget, describeError, isAuthRejection } from './target.js';
 
 import { watchUpdates } from './liveness.js';
@@ -63,6 +64,7 @@ export function connect(target, canvasEl) {
       // SceneManager queues its first render while handling the scene message.
       frame = requestAnimationFrame(() => {
         trackSceneTopics();
+        frameExampleWorld(manager.scene, transport.getWorld());
         ready = true;
         activity.update();
         publish({ status: 'scene-ready' });
