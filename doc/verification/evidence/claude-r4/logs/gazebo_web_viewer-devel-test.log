@@ -827,7 +827,7 @@
 #35 exporting attestation manifest sha256:4b1e98405977899275adbcfb930e47d6095d424f029b21bc27a51dd9bde3d73c 0.0s done
 #35 exporting manifest list sha256:47e768b8cced891c66a8647195bfea7b903bdfaa211bdbb89c0e8c3e9db11811
 #35 exporting manifest list sha256:47e768b8cced891c66a8647195bfea7b903bdfaa211bdbb89c0e8c3e9db11811 0.0s done
-#35 naming to docker.io/claude-r4verify/gazebo_web_viewer:devel-test done
-#35 unpacking to docker.io/claude-r4verify/gazebo_web_viewer:devel-test
-#35 unpacking to docker.io/claude-r4verify/gazebo_web_viewer:devel-test 1.9s done
+#35 naming to docker.io/local/gazebo_web_viewer:devel-test done
+#35 unpacking to docker.io/local/gazebo_web_viewer:devel-test
+#35 unpacking to docker.io/local/gazebo_web_viewer:devel-test 1.9s done
 #35 DONE 6.1s

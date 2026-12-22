@@ -109,7 +109,7 @@
 #31 exporting config sha256:06c5ca9c0218f61ce60735d339623af5f6b57539b88d65fd418a14955b8dc9d2 0.0s done
 #31 exporting attestation manifest sha256:2a959f65be60a99d198cb7518260aca8e9389bb99fc22c9e318e0d44ddb89f10 0.1s done
 #31 exporting manifest list sha256:54a285403233050ea7201a5dd57291ac5e82d101a7c1b593b083b373193eee29 0.0s done
-#31 naming to docker.io/claude-verify/gazebo_web_viewer:runtime-test
-#31 naming to docker.io/claude-verify/gazebo_web_viewer:runtime-test done
-#31 unpacking to docker.io/claude-verify/gazebo_web_viewer:runtime-test 0.0s done
+#31 naming to docker.io/local/gazebo_web_viewer:runtime-test
+#31 naming to docker.io/local/gazebo_web_viewer:runtime-test done
+#31 unpacking to docker.io/local/gazebo_web_viewer:runtime-test 0.0s done
 #31 DONE 0.3s

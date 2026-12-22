@@ -10,6 +10,7 @@ function workflow() {
 
 const requiredJobs = {
   ATTRIBUTION: 'commit-attribution',
+  LOCAL_IDENTIFIERS: 'local-identifiers',
   DOCKER_BUILD: 'call-docker-build',
   CHROMIUM: 'chromium-e2e',
   RUNTIME_BOOT: 'runtime-boot',
@@ -19,7 +20,7 @@ const requiredJobs = {
   TAG_MAIN: 'verify-tag-on-main',
 };
 
-test('the rollup requires all required build, runtime, browser, and tag checks to succeed', () => {
+test('the rollup requires all required checks to succeed', () => {
   const { on, jobs } = workflow();
   assert.deepEqual(on.merge_group.types, ['checks_requested']);
   for (const event of ['push', 'pull_request', 'merge_group']) {
@@ -44,6 +45,22 @@ test('the rollup requires all required build, runtime, browser, and tag checks t
   for (const [env, status, label] of cases) {
     const run = spawnSync('bash', ['-ec', step.run], { env, encoding: 'utf8' });
     assert.equal(run.status, status, `${label}\n${run.stdout}${run.stderr}`);
+  }
+});
+
+test('the local identifier job always runs its regression test and tracked-file scan', () => {
+  const { jobs } = workflow();
+  const job = jobs['local-identifiers'];
+  assert.equal(job.if, undefined);
+  assert.equal(job['continue-on-error'], undefined);
+  const steps = job.steps.filter(({ run }) => run?.includes('local_identifiers'));
+  assert.deepEqual(steps.map(({ run }) => run), [
+    'python3 test/ci/local_identifiers_test.py',
+    'python3 script/ci/check_local_identifiers.py',
+  ]);
+  for (const step of steps) {
+    assert.equal(step.if, undefined);
+    assert.equal(step['continue-on-error'], undefined);
   }
 });
 
