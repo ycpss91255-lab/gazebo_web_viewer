@@ -42,7 +42,7 @@ if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then
 fi
 
 producer_args=(--init --network host --name "$producer" --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}"
-  -e "GZ_PARTITION=viewer-$suffix" -e "ROS_DOMAIN_ID=$((1 + RANDOM % 101))" -e "GZ_WS_PORT=$ws_port")
+  -e "GZ_PARTITION=viewer-$suffix" -e "ROS_DOMAIN_ID=$((1 + RANDOM % 101))" -e ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST -e "GZ_WS_PORT=$ws_port")
 capture_mount=()
 if [[ -n "$capture_dir" ]]; then
   capture_image="gazebo-web-viewer:capture-$suffix"
