@@ -98,6 +98,7 @@ COPY script/ci script/ci
 COPY test test
 COPY Dockerfile setup.toml README.md ./
 COPY doc/README.*.md doc/
+COPY doc/test/TEST.md doc/test/
 COPY .github/workflows/main.yaml .github/workflows/main.yaml
 COPY --from=example-build /src/examples/embedded-site-demo/README*.md examples/embedded-site-demo/
 USER ${USER_NAME}

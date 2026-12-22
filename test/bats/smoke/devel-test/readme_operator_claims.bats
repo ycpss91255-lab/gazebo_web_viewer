@@ -9,11 +9,15 @@
 @test "README check rejects undocumented entrypoint expansions" {
   cd "$BATS_TEST_DIRNAME/../../../.."
   fixture="$BATS_TEST_TMPDIR/checkout"
-  mkdir -p "$fixture"/{doc,script,test/ci}
+  mkdir -p "$fixture"/{doc/test,script,test/ci}
   cp README.md Dockerfile "$fixture/"
   cp doc/README.*.md "$fixture/doc/"
+  cp doc/test/TEST.md "$fixture/doc/test/"
   cp script/entrypoint.sh "$fixture/script/"
   cp test/ci/readme.test.mjs "$fixture/test/ci/"
+
+  run node --test "$fixture/test/ci/readme.test.mjs"
+  [ "$status" -eq 0 ] || { printf "%s\n" "$output"; return 1; }
 
   for expansion in '${PARITY_TEST_UNDOCUMENTED:-}' '${PARITY_TEST_UNDOCUMENTED}' \
     '${PARITY_TEST_UNDOCUMENTED:=fallback}' '${#PARITY_TEST_UNDOCUMENTED}' \
