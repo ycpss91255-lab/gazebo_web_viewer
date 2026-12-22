@@ -36,3 +36,12 @@ test('operator sections and runtime variables appear in every language', () => {
     assert.match(body, /ghcr\.io\/ycpss91255-lab\/gazebo_web_viewer:0\.1\.0/);
   }
 });
+
+test('demo recording guidance covers load and both failure modes', () => {
+  const guide = read('doc/test/TEST.md').split('### Demo recording under load\n')[1]?.split(/^#/m)[0] ?? '';
+  assert.match(guide, /machine-wide exclusive lock/);
+  assert.match(guide, /one-minute load average before and after each run/);
+  assert.match(guide, /\d+ of \d+ .*passed/);
+  assert.match(guide, /cadence/i);
+  assert.match(guide, /55 distinct.*hashes/);
+});

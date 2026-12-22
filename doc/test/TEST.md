@@ -23,6 +23,14 @@ For a PR that changes user-visible behavior, run `VIEWER_E2E_RENDER_DEVICE=/dev/
 
 After the rollup succeeds on a version tag, `call-release` creates the GitHub Release and `publish-image` builds and publishes the versioned runtime.
 
+### Demo recording under load
+
+Hold the machine-wide exclusive lock for performance measurements throughout the entire recording series. Record the one-minute load average before and after each run.
+
+The recorder is load-sensitive. On a shared WSL2 host with hardware WebGL, 5 of 10 consecutive runs on main (`c71b6eb`) passed at starting loads of 22.38–36.61. Three failed source cadence and two failed the canvas check. Load alone did not predict success.
+
+A cadence failure means the source timing or frame count fell outside the real-time limits. A 60 fps export can mask missed callbacks. For a canvas failure, check each second for at least 55 distinct full-canvas hashes. Fewer than 55 animation callbacks (rAF) make that impossible. Near 60 callbacks with too few hashes means frames repeated, so check WebSocket pose delivery. Confirm the hardware renderer and repeat under lighter load before attributing a failure to a regression.
+
 ## Dependency audit
 
 All five originally flagged packages contribute code to the browser bundle, as checked with a local Vite source map. The source map is an audit aid and stays out of the shipped build.
