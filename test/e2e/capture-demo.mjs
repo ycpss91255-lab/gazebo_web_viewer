@@ -49,15 +49,18 @@ export async function captureDemo(directory, page) {
       codec: 'vp8', width, height, bitrate: 4_000_000, framerate: 60, latencyMode: 'realtime',
     });
     const timeout = setTimeout(() => reject(new Error('Timed out recording the canvas')), 15000);
+    const available = [];
+    let pending = Promise.resolve();
     let start;
     function sample(timestamp) {
       start ??= timestamp;
       initialMessages ??= globalThis.demoMessages;
       const elapsed = timestamp - start;
       if (elapsed >= 10000) {
-        encoder.flush().then(() => {
+        pending.then(() => encoder.flush()).then(() => {
           clearTimeout(timeout);
           encoder.close();
+          for (const buffer of available) gl.deleteBuffer(buffer);
           resolve({
             csv: samples.join('\n') + '\n', packets, renderer, width, height,
             messages: [...messages], totalMessages: globalThis.demoMessages - initialMessages,
@@ -66,7 +69,39 @@ export async function captureDemo(directory, page) {
         return;
       }
       messages.set(Math.floor(elapsed / 1000), globalThis.demoMessages - initialMessages);
-      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      if (!gl.fenceSync) {
+        gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+        encodeFrame(elapsed);
+        requestAnimationFrame(sample);
+        return;
+      }
+      const reuse = available.pop();
+      const buffer = reuse ?? gl.createBuffer();
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+      if (!reuse) gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes.length, gl.STREAM_READ);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      pending = pending.then(() => copyFrame(buffer, fence, elapsed));
+      pending.catch(reject);
+      requestAnimationFrame(sample);
+    }
+    async function copyFrame(buffer, fence, elapsed) {
+      let status;
+      do {
+        await new Promise(done => setTimeout(done, 1));
+        status = gl.clientWaitSync(fence, 0, 0);
+      } while (status === gl.TIMEOUT_EXPIRED);
+      gl.deleteSync(fence);
+      if (status === gl.WAIT_FAILED) throw new Error('Canvas readback failed');
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, bytes);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      available.push(buffer);
+      encodeFrame(elapsed);
+    }
+    function encodeFrame(elapsed) {
       let hash = 2166136261;
       for (let i = 0; i < rgba.length; i++) hash = Math.imul(hash ^ rgba[i], 16777619);
       samples.push(elapsed.toFixed(6) + ',' + (hash >>> 0).toString(16).padStart(8, '0'));
@@ -78,7 +113,6 @@ export async function captureDemo(directory, page) {
       });
       encoder.encode(frame, { keyFrame: samples.length === 2 });
       frame.close();
-      requestAnimationFrame(sample);
     }
     requestAnimationFrame(sample);
   }), undefined, { timeout: 15000 });
