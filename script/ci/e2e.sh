@@ -22,6 +22,7 @@ producer="viewer-producer-$suffix"
 capture_dir="${VIEWER_CAPTURE_DIR:-}"
 browser_image=mcr.microsoft.com/playwright:v1.52.0-noble
 capture_image=''
+world_dir="$(mktemp -d)"
 cleanup() {
   local status=$?
   if (( status != 0 )); then
@@ -29,6 +30,7 @@ cleanup() {
     docker logs --tail 50 "$producer" >&2 || true
   fi
   docker rm -f "$runtime" "$producer" >/dev/null 2>&1 || true
+  rm -rf -- "$world_dir"
   if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then docker image rm "$runtime_image" >/dev/null 2>&1 || true; fi
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then docker image rm "$producer_image" >/dev/null 2>&1 || true; fi
   if [[ -n "$capture_image" ]]; then docker image rm "$capture_image" >/dev/null 2>&1 || true; fi
@@ -36,6 +38,10 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s test/e2e -p test_floor.py
+world="$world_dir/pendulum.sdf"
+python3 test/e2e/render_world.py > "$world"
 
 if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then
   docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --target runtime -t "$runtime_image" .
@@ -55,7 +61,7 @@ if [[ -n "$capture_dir" ]]; then
       --target stream -t "$producer_image" "$sim_source"
   fi
   docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf -e GZ_WS_PUBLICATION_HZ=240 \
-    --mount "type=bind,source=$PWD/test/e2e/pendulum.sdf,target=/pendulum.sdf,readonly" \
+    --mount "type=bind,source=$world,target=/pendulum.sdf,readonly" \
     "$producer_image" gz-up stream
   capture_mount+=(--mount "type=bind,source=$capture_dir,target=/capture")
   if [[ -n "${VIEWER_E2E_RENDER_DEVICE:-}" ]]; then
@@ -68,7 +74,7 @@ else
   fi
   docker run -d "${producer_args[@]}" \
     --mount "type=bind,source=$PWD/test/e2e/producer.sh,target=/producer.sh,readonly" \
-    --mount "type=bind,source=$PWD/test/e2e/pendulum.sdf,target=/pendulum.sdf,readonly" \
+    --mount "type=bind,source=$world,target=/pendulum.sdf,readonly" \
     --entrypoint bash "$producer_image" /producer.sh
 fi
 

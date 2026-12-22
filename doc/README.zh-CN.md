@@ -26,7 +26,7 @@ flowchart LR
 
 ## 快速开始
 
-1. 在 ROS 2 Jazzy 环境中安装 `ros-jazzy-gz-launch-vendor`。加载 ROS 环境后，在两个终端中分别运行 `gz sim -s -r shapes.sdf` 和 `gz launch viewer.gzlaunch`。启动文件见[英文版](../README.md#quick-start)。仿真器在容器中运行时，使用 host 网络，并让两个进程使用相同的 `GZ_PARTITION`。
+1. 在 ROS 2 Jazzy 环境中安装 `ros-jazzy-gz-launch-vendor`。在仓库根目录运行 `python3 test/e2e/render_world.py > /tmp/viewer-pendulum.sdf` 生成棋盘地面世界。加载 ROS 环境后，在两个终端中分别运行 `gz sim -s -r /tmp/viewer-pendulum.sdf` 和 `gz launch viewer.gzlaunch`。启动文件见[英文版](../README.md#quick-start)。仿真器在容器中运行时，使用 host 网络，并让两个进程使用相同的 `GZ_PARTITION`。
 2. 在此仓库中构建并启动查看器。
 
 ```bash
@@ -119,7 +119,7 @@ bash script/ci/e2e.sh
 
 ## CI 与发布
 
-每个 PR 和合并队列都会使用 headless Chromium 的软件 WebGL 绘制 Harmonic 的 `shapes.sdf` 场景。
+每个 PR 和合并队列都会使用 headless Chromium 的软件 WebGL 绘制 Harmonic 的 `pendulum.sdf` 场景。
 
 若 PR 改变用户可见的行为，请在本地运行 `bash script/ci/record_demo.sh`，在 `.demo-artifacts/` 中生成并验证 MP4 和 GIF。使用 `gh pr create --attach .demo-artifacts/demo.mp4` 或 `gh pr edit <number> --attach .demo-artifacts/demo.mp4` 附上 MP4。
 

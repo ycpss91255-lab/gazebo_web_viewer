@@ -2,7 +2,7 @@
 
 [English](README.md)
 
-此頁在面板內掛載 gz-core 場景。啟動 Gazebo WebsocketServer 後，從儲存庫根目錄建置及執行。
+此頁在面板內掛載 gz-core 場景。依照[快速入門](../../README.md#quick-start)啟動棋盤地板的單擺世界與 Gazebo WebsocketServer 後，從儲存庫根目錄建置及執行。
 
 ```sh
 docker build --target example -t gazebo-web-viewer:example .

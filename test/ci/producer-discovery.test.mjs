@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -13,6 +13,7 @@ for (const [mode, script, entrypoint] of [
     const dir = mkdtempSync(join(tmpdir(), 'viewer-discovery-'));
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     mkdirSync(join(dir, 'script/ci'), { recursive: true });
+    cpSync(new URL('../e2e/', import.meta.url), join(dir, 'test/e2e'), { recursive: true });
     for (const name of ['e2e.sh', script]) {
       copyFileSync(new URL(`../../script/ci/${name}`, import.meta.url), join(dir, 'script/ci', name));
     }
