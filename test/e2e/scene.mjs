@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
 import { connect } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
+import { captureDemo, prepareCanvasCapture } from './capture-demo.mjs';
 
 async function waitForPort(port) {
   for (let attempt = 0; attempt < 120; attempt++) {
@@ -32,29 +32,30 @@ function pixelVariance(png) {
 
 const [servePort, websocketPort, livePicture, captureDir] = process.argv.slice(2);
 await Promise.all([waitForPort(servePort), waitForPort(websocketPort)]);
+const graphics = captureDir && process.env.VIEWER_E2E_RENDER_DEVICE
+  ? ['--use-gl=angle', '--use-angle=gl-egl', '--enable-gpu', '--ignore-gpu-blocklist']
+  : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'];
 const browser = await chromium.launch({
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  headless: !captureDir,
+  args: [...graphics, ...(captureDir ? ['--kiosk'] : [])],
 });
 const errors = [];
 const sockets = [];
 try {
-  const viewport = { width: 800, height: 600 };
-  const context = await browser.newContext({
-    viewport,
-    ...(captureDir && { recordVideo: { dir: '/work/recordings', size: viewport } }),
-  });
+  const viewport = captureDir ? { width: 640, height: 360 } : { width: 800, height: 600 };
+  const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  if (captureDir) await page.addInitScript(prepareCanvasCapture);
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('websocket', (socket) => sockets.push(socket.url()));
 
-  const response = await page.goto(
-    `http://127.0.0.1:${servePort}/?host=invalid.example&port=1&authKey=wrong-key`,
-  );
+  const query = captureDir ? '' : '?host=invalid.example&port=1&authKey=wrong-key';
+  const response = await page.goto(`http://127.0.0.1:${servePort}/${query}`);
   assert.ok(response?.ok());
   await page.locator('#status[data-status="scene-ready"]').waitFor({ state: 'attached', timeout: 45000 });
   const canvas = page.locator('#scene canvas');
-  assert.equal(await canvas.evaluate((element) => element.width), 800);
+  assert.equal(await canvas.evaluate((element) => element.width), viewport.width);
   const variance = pixelVariance(PNG.sync.read(await canvas.screenshot()));
   assert.ok(variance > 10, `Expected a rendered scene, got pixel variance ${variance}`);
   if (captureDir || livePicture === 'true') {
@@ -67,23 +68,7 @@ try {
     assert.ok(moving, 'Gazebo must visibly move the rendered scene');
     console.log('Verified live Gazebo motion in the rendered canvas');
   }
-  if (captureDir) {
-    await setTimeout(1050);
-    await writeFile(`${captureDir}/ready`, '');
-    const stalled = page.locator('#status[data-status="stalled"]');
-    await stalled.waitFor({ timeout: 10000 });
-    assert.equal(await stalled.textContent(), 'Gazebo stopped sending updates — waiting…');
-    await setTimeout(1700);
-    await writeFile(`${captureDir}/stalled`, '');
-    await page.locator('#status[data-status="scene-ready"]').waitFor({ state: 'attached', timeout: 5000 });
-    await setTimeout(1600);
-    assert.equal(await page.locator('#status').isHidden(), true);
-    assert.ok(pixelVariance(PNG.sync.read(await canvas.screenshot())) > 10);
-    console.log('Recorded a moving scene, a paused stream and live recovery');
-    const video = page.video();
-    await context.close();
-    await video.saveAs(`${captureDir}/demo.webm`);
-  }
+  if (captureDir) await captureDemo(captureDir, page);
   assert.deepEqual(sockets, [`ws://127.0.0.1:${websocketPort}/`]);
   assert.deepEqual(errors, []);
   console.log(`scene-ready; canvas pixel variance ${variance.toFixed(2)}; injected WebSocket only; zero browser errors`);
