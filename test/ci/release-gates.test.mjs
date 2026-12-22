@@ -68,7 +68,8 @@ for (const [name, id, mutate] of [
     }],
   ]),
   ['rollup omits local-identifiers when present', 'rollup-needs', (jobs) => {
-    jobs['local-identifiers'] = { 'runs-on': 'ubuntu-latest', steps: [{ run: 'true' }] };
+    jobs['local-identifiers'] ??= { 'runs-on': 'ubuntu-latest', steps: [{ run: 'true' }] };
+    jobs['ci-rollup'].needs = jobs['ci-rollup'].needs.filter((job) => job !== 'local-identifiers');
   }],
   ['rollup permits an error', 'continue-on-error', (jobs) => {
     jobs['ci-rollup']['continue-on-error'] = true;

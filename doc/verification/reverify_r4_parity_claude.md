@@ -36,12 +36,12 @@ I built the images locally from these SHAs with the label `owner=claude-r4verify
 ## Main-flow regression check
 
 - **Gazebo, CI scripts against my images.** I ran these on a scratch copy with only the owner label changed. `stream_smoke.sh` returned rc 0: idle container, `gz-up stream` exec, the pendulum arm moved 0.0463 m, 70 mesh bytes fetched, connection-limit check passed. `headless_smoke.sh` returned rc 0: the clock advanced, the driver exited 0 on SIGINT, a missing engine was rejected by both the launcher and the driver, the DART plugin was verified, the visibility, camera and planar-lidar drivers passed, camera_bot moved 1.467 m under ROS `/cmd_vel`, and `[FRAME OK] 640x480` was received. Logs: `gazebo-stream-smoke.log` (not retained) and `gazebo-headless-smoke.log` (not retained).
-- **Gazebo, live wrapper flow** (isolated checkout copy, random ws/serve ports in `config/host.yaml`, `GZ_VIEWER_IMAGE=claude-r4verify/gazebo_web_viewer:runtime`).
+- **Gazebo, live wrapper flow** (isolated checkout copy, random ws/serve ports in `config/host.yaml`, `GZ_VIEWER_IMAGE=local/gazebo_web_viewer:runtime`).
   - `script/run.sh --target=stream -d` (equals form) started `...-stream-1` and the labelled viewer sidecar.
   - The viewer returned HTTP 200 with "Gazebo Web Viewer".
   - `script/exec.sh -t stream gz-up stream`: the clock advanced from 4 s to 5 s, and the WebSocket delivered 293 messages in 6 s.
   - `script/stop.sh` removed both containers; 0 left.
-- **MuJoCo, live wrapper flow** (isolated copy, random ports, `MJ_VIEWER_IMAGE=claude-r4verify/mujoco_web_viewer:runtime`).
+- **MuJoCo, live wrapper flow** (isolated copy, random ports, `MJ_VIEWER_IMAGE=local/mujoco_web_viewer:runtime`).
   - `script/run.sh -t stream -d` started the stream container and the viewer, which returned HTTP 200.
   - `mj-up stream`: `/healthz` = ok, the manifest reported `mjviz.v1` / MuJoCo 3.12.0, and `/ws` delivered 288 messages in 5 s with a changing payload.
   - `stop.sh` removed both; 0 left.
@@ -74,7 +74,7 @@ I built the images locally from these SHAs with the label `owner=claude-r4verify
 
 ## Cleanup
 
-I removed only resources labelled `owner=claude-r4verify`, the two wrapper image tags I created (`cyc/gazebo-gz-wrap-3cb1d442:stream` and `cyc/mujoco-mj-wrap-9e023b627a3c:stream`, both tags of my labelled images), and my git worktrees. The compose stacks were already removed by `stop.sh`. Afterwards I checked for leftover networks and volumes from both wrapper projects and for new toml-bridge or test-tools images. There were none.
+I removed only resources labelled `owner=claude-r4verify`, the two wrapper image tags I created (`local/gazebo-gz-wrap-3cb1d442:stream` and `local/mujoco-mj-wrap-9e023b627a3c:stream`, both tags of my labelled images), and my git worktrees. The compose stacks were already removed by `stop.sh`. Afterwards I checked for leftover networks and volumes from both wrapper projects and for new toml-bridge or test-tools images. There were none.
 
 ## Retained viewer evidence
 
