@@ -1,6 +1,4 @@
 import { SceneManager } from 'gzweb';
-import { bufferPoses } from './pose-buffer.js';
-import { batchExampleFloor } from './example-floor.js';
 import { frameExampleWorld } from './example-camera.js';
 import { buildTarget, describeError, isAuthRejection } from './target.js';
 
@@ -41,7 +39,6 @@ export function connect(target, canvasEl) {
 
   const transport = manager.transport;
   let ready = false;
-  let poseFrame;
   const activity = watchUpdates((status) => publish({ status }));
 
   // SceneManager has installed its callbacks before Transport reports ready.
@@ -49,9 +46,7 @@ export function connect(target, canvasEl) {
     for (const suffix of ['dynamic_pose/info', 'scene/info']) {
       const topic = transport.getSubscribedTopics().get(`/world/${transport.getWorld()}/${suffix}`);
       if (!topic) continue;
-      const receive = suffix === 'dynamic_pose/info' && transport.getWorld() === 'pendulum'
-        ? bufferPoses(topic.cb, callback => { poseFrame = requestAnimationFrame(callback); })
-        : topic.cb;
+      const receive = topic.cb;
       topic.cb = (message) => {
         receive(message);
         if (ready) activity.update();
@@ -69,7 +64,6 @@ export function connect(target, canvasEl) {
       // SceneManager queues its first render while handling the scene message.
       frame = requestAnimationFrame(() => {
         trackSceneTopics();
-        batchExampleFloor(manager.scene.scene, transport.getWorld());
         frameExampleWorld(manager.scene, transport.getWorld());
         ready = true;
         activity.update();
@@ -77,11 +71,9 @@ export function connect(target, canvasEl) {
       });
     } else if (status === 'error') {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(poseFrame);
       publish({ status, message: describeError(undefined) });
     } else if (status === 'disconnected' && current.status !== 'error') {
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(poseFrame);
       publish({ status });
     }
   });
@@ -124,7 +116,6 @@ export function connect(target, canvasEl) {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(frame);
-      cancelAnimationFrame(poseFrame);
       activity.dispose();
       resize.disconnect();
       subscription.unsubscribe();

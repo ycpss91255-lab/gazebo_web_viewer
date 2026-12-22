@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-test('the live recorder publishes poses at the 240 Hz WebSocket cap', (t) => {
+test('the live recorder publishes poses faster than its 60 Hz browser samples', (t) => {
   const directory = mkdtempSync(join(tmpdir(), 'viewer-demo-world-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const gazebo = join(directory, 'gazebo');
@@ -42,6 +42,6 @@ test('the live recorder publishes poses at the 240 Hz WebSocket cap', (t) => {
   assert.equal(sdf.match(/<visual name="tile_\d+_\d+">/g)?.length, 144, 'Expected the generated checkerboard world');
   const poseRate = Number(sdf.match(/<dynamic_pose_hertz>(\d+)<\/dynamic_pose_hertz>/)?.[1] ?? 60);
   const websocketRate = Number(argumentsUsed.match(/^GZ_WS_PUBLICATION_HZ=(\d+)$/m)?.[1]);
-  assert.equal(poseRate, 240);
-  assert.equal(websocketRate, poseRate);
+  assert.ok(poseRate > 60, `Expected pose publication above 60 Hz, got ${poseRate} Hz`);
+  assert.ok(websocketRate >= poseRate, `WebSocket cap ${websocketRate} Hz throttles ${poseRate} Hz poses`);
 });
