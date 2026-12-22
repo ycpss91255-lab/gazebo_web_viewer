@@ -13,12 +13,12 @@ const publishEvent = `((${push} && needs.call-release.result == 'success') || ${
 const pictureGate = 'chromium-e2e';
 const publishPermissions = ['contents', 'packages', 'deployments', 'pages', 'id-token', 'attestations'];
 const publishAction = /docker\/login-action|release-worker|action-gh-release|ncipollo\/release-action|pypa\/gh-action-pypi-publish/;
+const reusableWorkflow = /^(?:\.\/\.github\/workflows\/[^/@]+\.ya?ml|[^/@]+\/[^/@]+\/\.github\/workflows\/[^/@]+\.ya?ml@[^\s@]+)$/;
 const publishCommands = [
   /\b(?:docker|podman|buildah|nerdctl)\s+(?:(?:image|compose|manifest)\s+)?push\b/i,
   /\bdocker\s+(?:buildx\s+)?(?:build|bake)\b[^\n]*\s--push\b/i,
   /\bctr\s+(?:images?|i)\s+push\b/i,
   /\bgh\s+release\s+(?:create|upload|edit)\b/i,
-  /\bgh\s+api\b(?=[^\n]*(?:-X|--method)[=\s]\s*(?:POST|PUT|PATCH|DELETE)\b)(?=[^\n]*\b(?:releases|packages)\b)/i,
   /\b(?:npm|pnpm|yarn|cargo)\s+publish\b/i,
   /\btwine\s+upload\b/i,
   /\b(?:oras|crane|skopeo)\s+(?:push|copy)\b/i,
@@ -27,6 +27,7 @@ const publishCommands = [
   /\bhelm\s+push\b/i,
   /\bcurl\b[^\n]*(?:\s-T\s|--upload-file)/,
 ];
+const releaseWorker = 'ycpss91255-lab/base/.github/workflows/release-worker.yaml@v0.43.0-rc9';
 const buildWorker = {
   uses: 'ycpss91255-lab/base/.github/workflows/build-worker.yaml@v0.43.0-rc9',
   with: { image_name: 'gazebo_web_viewer', merge_group_same_repo: 'true', build_runtime: true },
@@ -85,22 +86,123 @@ function requires(value, terms) {
   return isDeepStrictEqual(actual.sort(), [...terms].sort());
 }
 
+const shellSeparator = /^[\r\n;&|()<>]$/;
+const writeMethod = /^(?:POST|PUT|PATCH|DELETE)$/i;
+
+function writesGitHubReleaseWithCurl(words, start) {
+  const releaseUrl = /^https:\/\/(?:api|uploads)\.github\.com\/repos\/[^/]+\/[^/]+\/releases(?:[/?#]|$)/i;
+  let method;
+  let hasPayload = false;
+  let hasReleaseUrl = false;
+  let readOnly = false;
+  for (let i = start; i < words.length && !shellSeparator.test(words[i]); i++) {
+    const argument = shellWord(words[i]);
+    if (releaseUrl.test(argument)) hasReleaseUrl = true;
+    if (['-G', '--get', '-I', '--head'].includes(argument)) readOnly = true;
+
+    const flag = /^(--[^=]+|-[XdFHbueo])(?:=?(.*))$/.exec(argument);
+    if (!flag) continue;
+
+    const [, name, attached] = flag;
+    const payloadFlag = /^(?:-d|-F|--data(?:-.+)?|--json|--form(?:-string)?)$/.test(name);
+    if (!payloadFlag && !['-X', '--request', '--url', '-H', '--header', '-b', '--cookie',
+      '-u', '--user', '-e', '--referer', '-o', '--output'].includes(name)) continue;
+
+    const value = attached || (argument.endsWith('=') ? '' : shellWord(words[++i] ?? ''));
+    if (name === '-X' || name === '--request') method = value;
+    if (name === '--url' && releaseUrl.test(value)) hasReleaseUrl = true;
+    hasPayload ||= payloadFlag;
+  }
+  return hasReleaseUrl && (method === undefined ? hasPayload && !readOnly : writeMethod.test(method));
+}
+
+function publishesCommand(command) {
+  if (publishCommands.some((pattern) => pattern.test(command))) return true;
+
+  const words = command.match(/(?:"(?:\\.|[^"\\])*"|'[^']*'|\$\([^()]*\)|\\[^\r\n]|[^\s"';&|()<>\\])+|[\r\n;&|()<>]/g) ?? [];
+  const aliases = new Map();
+  for (let i = 0; i < words.length - 1; i++) {
+    const executable = shellWord(words[i]).split('/').at(-1);
+    const argument = shellWord(words[i + 1]);
+    if (executable === 'alias') {
+      const binding = /^(\w+)=(?:[^\s]*\/)?(gh|curl)$/.exec(argument);
+      if (binding) aliases.set(binding[1], binding[2]);
+    }
+    if (executable === 'eval' || (/^(?:bash|sh|dash|ksh|zsh)$/.test(executable) && /^-[a-z]*c[a-z]*$/i.test(argument))) {
+      const start = executable === 'eval' ? i + 1 : i + 2;
+      let end = start;
+      while (end < words.length && !shellSeparator.test(words[end])) {
+        end++;
+        if (executable !== 'eval') break;
+      }
+      const script = words.slice(start, end).map(shellWord).join(' ');
+      if (script && publishesCommand(script)) return true;
+    }
+    const binary = aliases.get(executable) ?? executable;
+    if (binary === 'curl' && writesGitHubReleaseWithCurl(words, i + 1)) return true;
+    if (!/^(?:gh|\$\w+|\$\{\w+\})$/.test(binary) || argument !== 'api') continue;
+
+    let method;
+    let hasPayload = false;
+    for (let j = i + 2; j < words.length; j++) {
+      if (shellSeparator.test(words[j])) break;
+      const argument = shellWord(words[j]);
+      if (argument === '--') break;
+
+      const flag = /^(--[^=]+|-[XFfHq])(?:=?(.*))$/.exec(argument);
+      if (flag) {
+        const [, name, attached] = flag;
+        if (['-X', '--method'].includes(name)) {
+          method = attached || shellWord(words[++j] ?? '');
+        } else if (['-f', '-F', '--field', '--raw-field', '--input'].includes(name)) {
+          hasPayload = true;
+          if (!attached && !argument.endsWith('=')) j++;
+        } else if (['-H', '-q', '--header', '--jq', '--template', '--hostname', '--cache'].includes(name)
+            && !attached && !argument.endsWith('=')) {
+          j++;
+        }
+      } else if (!words[j].startsWith("'") && argument.includes('$(')) {
+        return true;
+      }
+    }
+    if (method === undefined ? hasPayload : writeMethod.test(method) || method.includes('$')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function shellWord(word) {
+  return word.replace(/"((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)/g,
+    (_, doubleQuoted, singleQuoted, escaped) => doubleQuoted ?? singleQuoted ?? escaped);
+}
+
+function writesGitHubScript(step) {
+  if (!/^actions\/github-script@/.test(step?.uses ?? '')) return false;
+
+  const script = step?.with?.script ?? '';
+  const releaseCall = /(?:\.\s*|\[\s*['"])(?:createRelease|updateRelease|deleteRelease|uploadReleaseAsset|updateReleaseAsset|deleteReleaseAsset)(?:['"]\s*\])?\s*\(/;
+  const releaseRequest = /\bgithub\s*\.\s*request\s*\(\s*(['"\x60])(?:POST|PUT|PATCH|DELETE)\s+\/repos\/[^/'"\x60]+\/[^/'"\x60]+\/releases(?:[/?#]|\1)/i;
+  return releaseCall.test(script) || releaseRequest.test(script);
+}
+
 function publishes(job, workflowPermissions) {
   const permissions = job?.permissions ?? workflowPermissions;
   if (permissions === 'write-all' || publishPermissions.some((scope) => permissions?.[scope] === 'write')) {
     return true;
   }
-  if (job?.secrets === 'inherit' && /^\.\/\.github\/workflows\//.test(job.uses ?? '')) return true;
+  if (reusableWorkflow.test(job?.uses ?? '') &&
+      (job.secrets === 'inherit' || (mapping(job.secrets) && Object.keys(job.secrets).length > 0))) return true;
   const commandMatches = (value) => {
     if (typeof value !== 'string') return false;
-    const command = value.replace(/\\\r?\n/g, '');
-    return publishCommands.some((pattern) => pattern.test(command));
+    const command = value.replace(/(?:\\|`)\r?\n/g, '');
+    return publishesCommand(command);
   };
   const envPublishes = (env) => mapping(env) && Object.values(env).some(commandMatches);
   const steps = Array.isArray(job?.steps) ? job.steps : [];
   return publishAction.test(job?.uses ?? '') || envPublishes(job?.env) || steps.some((step) => {
     const pushInput = step?.with?.push;
-    return publishAction.test(step?.uses ?? '') ||
+    return publishAction.test(step?.uses ?? '') || writesGitHubScript(step) ||
       (pushInput != null && !['', 'false', '0', 'no', 'off'].includes(String(pushInput).trim().toLowerCase())) ||
       commandMatches(step?.run) || envPublishes(step?.env);
   });
@@ -138,6 +240,12 @@ function checkWorkflow(workflow, report) {
   if (['paths', 'paths-ignore'].some((key) => Object.hasOwn(workflow.on?.push ?? {}, key))) {
     report('tag-trigger-has-no-path-filter', 'the push trigger must not declare a path filter');
   }
+  if (!Object.hasOwn(workflow.on ?? {}, 'merge_group')) {
+    report('merge-group-trigger', 'the workflow must run on merge groups');
+  }
+  if (Object.hasOwn(workflow.on ?? {}, 'schedule')) {
+    report('schedule-trigger', 'the workflow must not declare a schedule trigger');
+  }
   const rollup = jobs['ci-rollup'] ?? {};
   const release = jobs['call-release'] ?? {};
   const publish = jobs['publish-image'] ?? {};
@@ -153,6 +261,7 @@ function checkWorkflow(workflow, report) {
 
   if (!needs(release).includes('ci-rollup')) report('call-release-needs', 'call-release must need ci-rollup');
   if (!requires(release.if, [tag, push])) report('call-release-condition', 'call-release must run only on tag pushes');
+  if (release.uses !== releaseWorker) report('call-release-worker', `call-release must use ${releaseWorker}`);
   for (const id of publishGates) {
     if (!needs(publish).includes(id)) report('publish-needs', `publish-image must need ${id}`);
   }
