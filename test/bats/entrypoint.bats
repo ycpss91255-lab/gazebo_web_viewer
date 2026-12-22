@@ -71,6 +71,17 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
+@test "production viewer bundle excludes the capture pose delay" {
+  templates="${VIEWER_BUILT_TEMPLATES:-$repo/apps/scene-only/dist/assets}"
+  bundles=("$templates/"*.js.tmpl)
+  if [[ ! -f "${bundles[0]}" ]]; then
+    bundles=("$templates/"*.js)
+  fi
+  [ -f "${bundles[0]}" ]
+  run grep -Flo 'poseDelayMs' "${bundles[@]}"
+  [ "$status" -eq 1 ]
+}
+
 @test "names each unsupported serve endpoint scheme" {
   for scheme in unix pipe; do
     run env SERVE_PORT="$scheme:/tmp/viewer" bash "$repo/script/entrypoint.sh"
