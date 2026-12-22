@@ -23,6 +23,14 @@ For a PR that changes user-visible behavior, run `VIEWER_E2E_RENDER_DEVICE=/dev/
 
 After the rollup succeeds on a version tag, `call-release` creates the GitHub Release and `publish-image` builds and publishes the versioned runtime.
 
+### Demo recording under load
+
+Hold the machine-wide exclusive lock for performance measurements from the first recording through the last. Record the one-minute load average before and after each run.
+
+The gates are load-sensitive. On a shared WSL2 host with hardware WebGL and viewer main (`c71b6eb`), 10 of 10 consecutive runs passed at starting loads of 13.11–19.40 with Gazebo `fc980d5`. In an earlier series with Gazebo `3a42524`, 5 of 10 passed. Starting loads ranged from 22.38 to 36.61 overall and from 23.43 to 32.72 for passes. Both runs starting at 35 or above failed. These samples establish no safe cutoff.
+
+For a source cadence failure, check the VP8 frame count and duration. A 60 fps export can hide missed callbacks. For a hash failure, compare the failing second’s animation callbacks (rAF) with its distinct canvases. Fewer than 55 callbacks cannot produce 55 distinct full-canvas hashes. Near 60 callbacks with too few hashes means frames repeated. Check WebSocket pose delivery, confirm hardware rendering and retry under lighter load before diagnosing a regression.
+
 ## Dependency audit
 
 All five originally flagged packages contribute code to the browser bundle, as checked with a local Vite source map. The source map is an audit aid and stays out of the shipped build.
