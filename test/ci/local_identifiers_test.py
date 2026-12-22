@@ -99,6 +99,77 @@ class LocalIdentifiersTest(unittest.TestCase):
         ]
         self.assertEqual(missing, [])
 
+    def test_rejects_additional_local_identifier_forms(self):
+        nested = "jdoe" + "/sub/viewer:runtime"
+        digest = f'{"jdoe"}/viewer@sha256:{"a" * 64}'
+        placeholder = "my" + "/viewer:runtime"
+        cases = [
+            (f"Use `{digest}`.", "Docker image namespace outside the allowlist"),
+            (f"docker pull docker.io/{digest}", "Docker image namespace outside the allowlist"),
+            (f"docker pull {nested}", "Docker image namespace outside the allowlist"),
+            (f"FROM {nested}", "Docker image namespace outside the allowlist"),
+            (f"image: {nested}", "Docker image namespace outside the allowlist"),
+            (f"Use ~{'jdoe'}/work.", "home directory outside the allowlist"),
+            ("/tmp/" + "Claude-1/work", "local scratch path"),
+            ("/TMP/" + "claude-1/work", "local scratch path"),
+            (f"Use `{placeholder}`.", "Docker image namespace outside the allowlist"),
+        ]
+        self.write("forms.txt", "\n".join(line for line, _ in cases))
+        result = self.run_checker()
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [f"forms.txt:{number}: {reason}" for number, (_, reason) in enumerate(cases, 1)],
+        )
+        self.assertEqual(result.returncode, 1)
+
+    def test_rejects_previously_missed_identifier_forms(self):
+        nested = "jdoe" + "/sub/viewer:runtime"
+        bare_nested = nested.split(":")[0]
+        digest = f'{"JDOE"}/viewer@sha256:{"A" * 64}'
+        cases = {
+            "scratch.log": [
+                "/tmp/" + "claude" + suffix + "/work"
+                for suffix in ("_x", ".1000", "1000", ":")
+            ],
+            "commands.txt": [
+                f"docker pull -q {nested}",
+                f"docker run {nested}",
+                f"podman pull {nested}",
+                f"Use {nested}",
+                f"docker pull -q {bare_nested}",
+                f"docker run {bare_nested}",
+                f"podman pull {bare_nested}",
+                f"Use {digest}",
+                f"Use docker.io/{digest}",
+                "cd ~" + "jdoe",
+            ],
+        }
+        for filename, lines in cases.items():
+            self.write(filename, "\n".join(lines))
+
+        result = self.run_checker()
+        for filename, lines in cases.items():
+            for number, line in enumerate(lines, 1):
+                with self.subTest(line=line):
+                    self.assertIn(f"{filename}:{number}:", result.stderr)
+        self.assertEqual(result.returncode, 1)
+
+    def test_preserves_historical_stub_reference(self):
+        record = "doc/verification/reverify_r4_parity_claude.md"
+        stub = "my" + "/viewer:local"
+        other = "my" + "/viewer:runtime"
+        self.write(record, f"Could not pull {stub}.\nUse `{other}`.\n")
+        self.write("other.md", f"Use `{stub}`.\n")
+        result = self.run_checker()
+        self.assertEqual(
+            result.stderr.splitlines(),
+            [
+                f"{record}:2: Docker image namespace outside the allowlist",
+                "other.md:1: Docker image namespace outside the allowlist",
+            ],
+        )
+        self.assertEqual(result.returncode, 1)
+
     def test_rejects_empty_checkout(self):
         result = self.run_checker()
         self.assertEqual(result.returncode, 1)
@@ -115,7 +186,11 @@ class LocalIdentifiersTest(unittest.TestCase):
             "#30 naming to docker.io/library/viewer:runtime done\n"
             "FROM mcr.microsoft.com/playwright:v1.52.0-noble\n"
             "docker build -t ghcr.io/ycpss91255-lab/viewer:runtime ./subdir\n"
-            "docs/example.md:12\n",
+            "docs/verification/example.md:12 script/local/run/justfile.run:6\n"
+            "restart must be one of no/always/unless-stopped/on-failure/on-failure" ":N\n"
+            "~/work ~alice/work ~bob/work ~user/work ~runner/work ~alice\n"
+            "https://example.org/~jdoe/work\n"
+            f"docker pull docker.io/library/viewer@sha256:{'a' * 64}\n",
         )
 
         result = self.run_checker()
