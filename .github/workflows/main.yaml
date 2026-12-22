@@ -145,7 +145,10 @@ jobs:
           persist-credentials: false
       - run: npm ci --ignore-scripts
       - run: node script/ci/check_release_gates.mjs
-      - run: node --test test/ci/*.test.mjs
+      - shell: bash
+        run: |-
+          shopt -s failglob
+          node --test test/ci/*.test.mjs
 
   ci-rollup:
     name: ci-rollup

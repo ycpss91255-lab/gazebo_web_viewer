@@ -59,7 +59,7 @@ const deriveVersion = `version="$(${version})"
 echo "tag=$version" >> "$GITHUB_OUTPUT"`;
 const picture = 'bash script/ci/e2e.sh --require-live-picture 2>&1 | tee "$RUNNER_TEMP/viewer-e2e.log"';
 const checker = 'node script/ci/check_release_gates.mjs';
-const tests = 'node --test test/ci/*.test.mjs';
+const tests = 'shopt -s failglob\nnode --test test/ci/*.test.mjs';
 const checkout = {
   uses: 'actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803',
   with: { 'persist-credentials': false },
@@ -301,7 +301,7 @@ function checkWorkflow(workflow, report) {
     report('manual-republish-guard', 'publish-image must verify the tag and existing release on manual dispatch before pushing');
   }
 
-  const checkerSteps = [checkout, { run: 'npm ci --ignore-scripts' }, { run: checker }, { run: tests }];
+  const checkerSteps = [checkout, { run: 'npm ci --ignore-scripts' }, { run: checker }, { shell: 'bash', run: tests }];
   const gate = jobs['release-gates'] ?? {};
   if (!Array.isArray(gate.steps) || gate.steps.length !== checkerSteps.length ||
       !checkerSteps.every((expected, index) => stepMatches(gate.steps[index], expected))) {
