@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { parse } from 'yaml';
 
@@ -48,6 +50,25 @@ test('the rollup requires all required checks to succeed', () => {
     const run = spawnSync('bash', ['-ec', step.run], { env, encoding: 'utf8' });
     assert.equal(run.status, status, `${label}\n${run.stdout}${run.stderr}`);
   }
+});
+
+test('release-gates rejects an empty CI suite and runs every matching file', (t) => {
+  const { jobs } = workflow();
+  assert.ok(jobs['ci-rollup'].needs.includes(requiredJobs.RELEASE_GATES));
+  const step = jobs[requiredJobs.RELEASE_GATES].steps.find(({ run }) => run?.includes('node --test'));
+  const cwd = mkdtempSync(join(tmpdir(), 'ci-suite-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  mkdirSync(join(cwd, 'test/ci'), { recursive: true });
+  const run = () => spawnSync('bash', ['-ec', `node() { printf '%s\\n' "$@"; }
+${step.run}`], { cwd, encoding: 'utf8' });
+  assert.equal(run().status, 1, 'an empty suite must fail before invoking Node');
+
+  for (const file of ['a.test.mjs', 'b.test.mjs', 'helper.mjs']) {
+    writeFileSync(join(cwd, 'test/ci', file), '');
+  }
+  const result = run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stdout, '--test\ntest/ci/a.test.mjs\ntest/ci/b.test.mjs\n');
 });
 
 test('the local identifier job always runs its regression test and tracked-file scan', () => {
