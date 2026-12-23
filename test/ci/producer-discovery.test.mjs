@@ -14,7 +14,7 @@ for (const [mode, script, entrypoint] of [
     t.after(() => rmSync(dir, { recursive: true, force: true }));
     mkdirSync(join(dir, 'script/ci'), { recursive: true });
     cpSync(new URL('../e2e/', import.meta.url), join(dir, 'test/e2e'), { recursive: true });
-    for (const name of ['e2e.sh', script]) {
+    for (const name of ['docker-labels.sh', 'e2e.sh', script]) {
       copyFileSync(new URL(`../../script/ci/${name}`, import.meta.url), join(dir, 'script/ci', name));
     }
     writeFileSync(join(dir, 'docker'), `#!/usr/bin/env bash
