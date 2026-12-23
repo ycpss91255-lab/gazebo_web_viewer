@@ -2,7 +2,8 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-out="$PWD/.demo-artifacts"
+root="$PWD"
+out="$root/.demo-artifacts"
 mkdir -p "$out"
 capture="$(mktemp -d "$out/.capture.XXXXXX")"
 trap 'rm -rf -- "$capture"' EXIT
@@ -15,7 +16,8 @@ media() {
   if command -v "$tool" >/dev/null; then
     "$tool" "$@"
   else
-    docker run --rm --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer}" --mount "type=bind,source=$capture,target=/media" --workdir /media \
+    source "$root/script/ci/docker-labels.sh" gazebo_web_viewer
+    docker run --rm "${docker_labels[@]}" --mount "type=bind,source=$capture,target=/media" --workdir /media \
       --entrypoint "$tool" \
       jrottenberg/ffmpeg:7.1-ubuntu@sha256:292a972c60356abd651d9a4f9c808c13e7473f65ad400b7eb99215f4e571931d "$@"
   fi

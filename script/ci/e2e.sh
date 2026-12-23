@@ -11,9 +11,15 @@ case "${1:-}" in
     ;;
 esac
 
+source script/ci/docker-labels.sh gazebo_web_viewer-r1
+build=(docker build)
+if [[ -n "${VIEWER_E2E_BUILDER:-}" ]]; then
+  build=(docker buildx build --builder "$VIEWER_E2E_BUILDER" --load)
+fi
+image_prefix="${VIEWER_E2E_IMAGE_PREFIX:-gazebo-web-viewer}"
 suffix="$$-$RANDOM"
-runtime_image="${VIEWER_RUNTIME_IMAGE:-gazebo-web-viewer:e2e-$suffix}"
-producer_image="${VIEWER_PRODUCER_IMAGE:-gazebo-web-viewer:harmonic-test-$suffix}"
+runtime_image="${VIEWER_RUNTIME_IMAGE:-$image_prefix:e2e-$suffix}"
+producer_image="${VIEWER_PRODUCER_IMAGE:-$image_prefix:harmonic-test-$suffix}"
 ws_port="${E2E_WS_PORT:-$(node script/ci/free_port.mjs)}"
 serve_port="${E2E_SERVE_PORT:-$(node script/ci/free_port.mjs)}"
 runtime="viewer-runtime-$suffix"
@@ -44,33 +50,33 @@ world="$world_dir/pendulum.sdf"
 python3 test/e2e/render_world.py > "$world"
 
 if [[ -z "${VIEWER_RUNTIME_IMAGE:-}" ]]; then
-  docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --target runtime -t "$runtime_image" .
+  "${build[@]}" "${docker_labels[@]}" --target runtime -t "$runtime_image" .
 fi
 
-producer_args=(--init --network host --name "$producer" --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}"
+producer_args=(--init --network host --name "$producer" "${docker_labels[@]}"
   -e "GZ_PARTITION=viewer-$suffix" -e "ROS_DOMAIN_ID=$((1 + RANDOM % 101))" -e ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST -e "GZ_WS_PORT=$ws_port")
-capture_mount=()
+browser_args=()
 if [[ -n "$capture_dir" ]]; then
-  capture_image="gazebo-web-viewer:capture-$suffix"
-  docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" \
+  capture_image="$image_prefix:capture-$suffix"
+  "${build[@]}" "${docker_labels[@]}" \
     --build-arg "BROWSER_IMAGE=$browser_image" -f test/e2e/capture.Dockerfile -t "$capture_image" test/e2e
   browser_image="$capture_image"
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then
     sim_source="$(realpath "${GAZEBO_SRC:-../gazebo}")"
-    docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
+    "${build[@]}" "${docker_labels[@]}" --build-arg TEST_TOOLS_IMAGE=test-tools:v0.43.0-rc9 \
       --target stream -t "$producer_image" "$sim_source"
   fi
   docker run -d "${producer_args[@]}" -e GZ_WORLD=/pendulum.sdf -e GZ_WS_PUBLICATION_HZ=240 \
     --mount "type=bind,source=$world,target=/pendulum.sdf,readonly" \
     "$producer_image" gz-up stream
-  capture_mount+=(--mount "type=bind,source=$capture_dir,target=/capture")
+  browser_args+=(--mount "type=bind,source=$capture_dir,target=/capture")
   if [[ -n "${VIEWER_E2E_RENDER_DEVICE:-}" ]]; then
-    capture_mount+=(--device "$VIEWER_E2E_RENDER_DEVICE" -e VIEWER_E2E_RENDER_DEVICE)
+    browser_args+=(--device "$VIEWER_E2E_RENDER_DEVICE" -e VIEWER_E2E_RENDER_DEVICE)
   fi
 
 else
   if [[ -z "${VIEWER_PRODUCER_IMAGE:-}" ]]; then
-    docker build --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" -f test/e2e/producer.Dockerfile -t "$producer_image" test/e2e
+    "${build[@]}" "${docker_labels[@]}" -f test/e2e/producer.Dockerfile -t "$producer_image" test/e2e
   fi
   docker run -d "${producer_args[@]}" \
     --mount "type=bind,source=$PWD/test/e2e/producer.sh,target=/producer.sh,readonly" \
@@ -78,10 +84,14 @@ else
     --entrypoint bash "$producer_image" /producer.sh
 fi
 
-docker run -d --init --network host --name "$runtime" --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" \
+docker run -d --init --network host --name "$runtime" "${docker_labels[@]}" \
   -e "SERVE_PORT=$serve_port" -e "GZ_WS_PORT=$ws_port" "$runtime_image"
 
-docker run --rm --init --network host --ipc host --label "owner=${VIEWER_E2E_OWNER:-gazebo_web_viewer-r1}" "${capture_mount[@]}" \
+if [[ "${VIEWER_E2E_WSL_GPU:-}" == 1 ]]; then
+  browser_args+=(-v /usr/lib/wsl:/usr/lib/wsl:ro -e LD_LIBRARY_PATH=/usr/lib/wsl/lib -e GALLIUM_DRIVER=d3d12)
+fi
+
+docker run --rm --init --network host --ipc host "${docker_labels[@]}" "${browser_args[@]}" \
   --mount "type=bind,source=$PWD,target=/input,readonly" \
   "$browser_image" bash -euc '
     mkdir /work
