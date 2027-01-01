@@ -1,4 +1,5 @@
 import { connect } from '@gazebo-web-viewer/gz-core';
+import { reportStatus } from './status.js';
 
 const viewport = document.querySelector<HTMLElement>('#scene')!;
 const overlay = document.querySelector<HTMLElement>('#status')!;
@@ -12,6 +13,8 @@ let stop = () => {};
 let terminal = false;
 
 function show(status: string, message: string) {
+  const isError = reportStatus(status, message);
+  overlay.classList.toggle('error', isError);
   overlay.dataset.status = status;
   overlay.textContent = message;
   overlay.hidden = status === 'scene-ready';

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildTarget, describeError } from '../src/target.js';
+import { describeError } from '../src/describeError.js';
+import { buildTarget } from '../src/target.js';
 
 test('builds the default and configured WebSocket targets', () => {
   assert.deepEqual(buildTarget(), { url: 'ws://127.0.0.1:9002', authKey: undefined });
@@ -23,4 +24,15 @@ test('rejects invalid ports, hosts and authentication keys', () => {
 test('describes exceptions and opaque WebSocket failures', () => {
   assert.equal(describeError(new Error('WebGL unavailable')), 'WebGL unavailable');
   assert.equal(describeError({ type: 'error' }), 'Could not connect to the Gazebo WebSocket server');
+});
+
+test('preserves string and event details with a safe fallback', () => {
+  assert.equal(describeError('Handshake failed'), 'Handshake failed');
+  assert.equal(describeError(new Event('error')), 'WebSocket error');
+  const close = new CloseEvent('close', { code: 1008, reason: 'Policy violation' });
+  assert.equal(describeError(close), 'WebSocket closed (1008): Policy violation');
+  assert.equal(describeError(new CloseEvent('close', { code: 1006 })), 'WebSocket closed (1006)');
+  for (const value of [null, undefined, '', '  ', new Error(), { get message() { throw Error(); } }]) {
+    assert.equal(describeError(value), 'Could not connect to the Gazebo WebSocket server');
+  }
 });

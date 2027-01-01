@@ -1,6 +1,7 @@
 import { SceneManager } from 'gzweb';
 import { frameExampleWorld } from './example-camera.js';
-import { buildTarget, describeError, isAuthRejection } from './target.js';
+import { describeError } from './describeError.js';
+import { buildTarget, isAuthRejection } from './target.js';
 
 import { runSession, watchUpdates } from './liveness.js';
 

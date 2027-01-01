@@ -14,13 +14,6 @@ export function buildTarget({ host = '127.0.0.1', port = '9002', authKey = '' } 
   return { url: `ws://${host}:${port}`, authKey: authKey || undefined };
 }
 
-/** @param {unknown} error */
-export function describeError(error) {
-  return error instanceof Error && error.message
-    ? error.message
-    : 'Could not connect to the Gazebo WebSocket server';
-}
-
 // gz-launch sends a binary frame containing this exact token before protobuf negotiation.
 export async function isAuthRejection(data) {
   return data instanceof Blob && data.size === 7 && await data.text() === 'invalid';
