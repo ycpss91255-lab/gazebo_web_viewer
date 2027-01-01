@@ -1,5 +1,7 @@
 # Independent sim and viewer parity verdict
 
+> The Gazebo viewer timings below describe the audited revision. Since #41, the [viewer](../../README.md) retries up to five times at two-second intervals and stops with a persistent message after 120 seconds without startup or recovery.
+
 Audited fresh GitHub `main` clones on 2026-12-08. Commit IDs pin the code cited in each table.
 
 | Role | Repository | Commit |

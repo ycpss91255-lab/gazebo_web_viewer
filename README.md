@@ -13,7 +13,7 @@ flowchart LR
     WS <-->|Gazebo Transport| Sim[Gazebo Harmonic]
 ```
 
-The browser receives the scene, assets, and pose updates directly from the simulator's WebsocketServer. The page shows connection status and retries with exponential backoff up to 16 seconds. Neither the viewer container nor a video encoder needs a GPU.
+The browser receives the scene, assets, and pose updates directly from the simulator's WebsocketServer. The viewer retries a failed connection up to five times, waiting two seconds between attempts. Neither the viewer container nor a video encoder needs a GPU.
 For the image stages and simulator integration, see the [viewer architecture decision](doc/adr/0001-viewer-sidecar.md).
 
 
@@ -107,7 +107,9 @@ Harmonic is the verified producer and the browser needs WebGL. A configured auth
 
 ## Troubleshooting
 
-For connection refused or timeouts, check that the WebSocket server is listening and reachable from the browser. For remote browsers, set `network.public_ip` to a reachable IP or hostname. Invalid environment values or host YAML make the runtime exit with status 1. Check F12 in the browser and use `docker logs` for startup errors. A feed that sends no scene or pose updates shows a waiting message after five seconds and reconnects after fifteen. A rejected authentication key needs corrected configuration.
+For connection refused or timeouts, check that the WebSocket server is listening and reachable from the browser. For remote browsers, set `network.public_ip` to a reachable IP or hostname. Invalid environment values or host YAML make the runtime exit with status 1. Check F12 in the browser and use `docker logs` for startup errors. After five seconds without scene or pose updates, the viewer shows a waiting message. A new scene or resumed updates clear the warning and reset the retry budget. A rejected key stops retries immediately. Correct the key and reload.
+
+If no scene appears within 120 seconds of the first attempt, the viewer shows `no video from the source -- it never started. Check that it is running, then reload.` If a scene was visible and the connection drops or the waiting message appears, the viewer allows 120 seconds for recovery before showing `stream ended -- the source is gone. Reload once it is back.` Retries never extend either deadline. Both messages stay visible until reload, with no further attempts.
 
 ## Smoke Tests
 
