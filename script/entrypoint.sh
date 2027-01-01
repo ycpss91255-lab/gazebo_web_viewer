@@ -14,7 +14,7 @@ viewer_render() {
   local LC_ALL=C
   local app_dir="${VIEWER_APP_DIR:-/app}"
   local host_config="${VIEWER_HOST_CONFIG:-/etc/host.yaml}"
-  local host="${GZ_WS_HOST-127.0.0.1}" port="${GZ_WS_PORT-9002}"
+  local host="${GZ_WS_HOST:-127.0.0.1}" port="${GZ_WS_PORT:-9002}"
   local auth="${GZ_WS_AUTH_KEY-}" host_override template output
   local -a templates
 
@@ -28,9 +28,12 @@ viewer_render() {
 
   [[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || viewer_fail GZ_WS_HOST
   viewer_port_valid "$port" || viewer_fail GZ_WS_PORT
-  [[ "$auth" =~ ^[A-Za-z0-9._~-]*$ ]] || viewer_fail GZ_WS_AUTH_KEY
+  [[ "$auth" =~ ^[A-Za-z0-9._~-]{0,256}$ ]] || viewer_fail GZ_WS_AUTH_KEY
 
-  export SERVE_PORT="${EXAMPLE_PORT-${SERVE_PORT-5173}}"
+  if [[ "${VIEWER_EXAMPLE:-0}" == 1 ]]; then
+    SERVE_PORT="${EXAMPLE_PORT-8080}"
+  fi
+  export SERVE_PORT="${SERVE_PORT-5173}"
   case "$SERVE_PORT" in
     unix:*) viewer_fail 'SERVE_PORT (unix: endpoints are unsupported)' ;;
     pipe:*) viewer_fail 'SERVE_PORT (pipe: endpoints are unsupported)' ;;
