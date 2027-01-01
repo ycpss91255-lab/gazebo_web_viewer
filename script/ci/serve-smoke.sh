@@ -13,6 +13,9 @@ expect_invalid() {
 expect_invalid GZ_WS_HOST host/path
 expect_invalid GZ_WS_PORT 65536
 export GZ_WS_HOST= GZ_WS_PORT=
+printf -v GZ_WS_AUTH_KEY "%0256d" 0
+expect_invalid GZ_WS_AUTH_KEY "${GZ_WS_AUTH_KEY}x"
+export GZ_WS_AUTH_KEY
 
 scripts="$(dirname "${BASH_SOURCE[0]}")"
 export SMOKE_PORT="$(node "$scripts/free_port.mjs")"
@@ -41,6 +44,7 @@ assert.ok(bundle.ok);
 assert.equal(bundle.headers.get('cache-control'), 'no-store');
 const js = await bundle.text();
 assert.match(js, /host:"127\.0\.0\.1",port:"9002"/);
+assert.ok(js.includes(process.env.GZ_WS_AUTH_KEY));
 assert.doesNotMatch(js, /__GZ_VIEWER_/);
 console.log('Runtime served the index and the rendered JS bundle');
 JS

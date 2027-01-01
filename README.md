@@ -74,7 +74,7 @@ The Gazebo stream hook launches the pinned image in detached stream mode with ho
 | --- | --- | --- |
 | `GZ_WS_HOST` | `127.0.0.1` | WebSocket hostname or IPv4 address, using `A-Za-z0-9.-`. Uses the default when empty |
 | `GZ_WS_PORT` | `9002` | Integer 1–65535 without a leading zero. Uses the default when empty |
-| `GZ_WS_AUTH_KEY` | Empty | Optional WebsocketServer key, using `A-Za-z0-9._~-` |
+| `GZ_WS_AUTH_KEY` | Empty | Optional WebsocketServer key, using `A-Za-z0-9._~-`. Up to 256 characters |
 | `SERVE_PORT` | `5173` | Runtime only. Port as above or `tcp://<host>:<port>` |
 | `EXAMPLE_PORT` | `8080` | HTTP port for the embedded example only. Ignored by the runtime |
 | `VIEWER_EXAMPLE` | `0` | Internal flag set to `1` by the example image to select `EXAMPLE_PORT` |

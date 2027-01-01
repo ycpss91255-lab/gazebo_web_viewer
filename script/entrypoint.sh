@@ -28,7 +28,7 @@ viewer_render() {
 
   [[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || viewer_fail GZ_WS_HOST
   viewer_port_valid "$port" || viewer_fail GZ_WS_PORT
-  [[ "$auth" =~ ^[A-Za-z0-9._~-]*$ ]] || viewer_fail GZ_WS_AUTH_KEY
+  [[ "$auth" =~ ^[A-Za-z0-9._~-]{0,256}$ ]] || viewer_fail GZ_WS_AUTH_KEY
 
   if [[ "${VIEWER_EXAMPLE:-0}" == 1 ]]; then
     SERVE_PORT="${EXAMPLE_PORT-8080}"

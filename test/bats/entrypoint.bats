@@ -107,3 +107,12 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(cat "$bundle")" = '["127.0.0.1","9002",""]' ]
 }
+
+@test "auth keys accept 256 characters and reject 257" {
+  printf -v key '%0256d' 0
+  run env GZ_WS_AUTH_KEY="$key" bash "$repo/script/entrypoint.sh"
+  [ "$status" -eq 0 ]
+  run env GZ_WS_AUTH_KEY="${key}x" bash "$repo/script/entrypoint.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *GZ_WS_AUTH_KEY* ]]
+}
