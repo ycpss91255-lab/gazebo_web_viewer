@@ -11,6 +11,23 @@ try {
   const failures = [];
   page.on('pageerror', (error) => failures.push(error.message));
   const status = page.locator('#status');
+  async function checkOverlay(error) {
+    const style = await status.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const css = getComputedStyle(element);
+      return {
+        centered: Math.abs(rect.x + rect.width / 2 - innerWidth / 2) < 1 &&
+          Math.abs(rect.y + rect.height / 2 - innerHeight / 2) < 1,
+        pointerEvents: css.pointerEvents,
+        error: element.classList.contains('error'),
+        color: css.color,
+      };
+    });
+    assert.deepEqual(style, {
+      centered: true, pointerEvents: 'none', error,
+      color: error ? 'rgb(248, 81, 73)' : 'rgb(139, 148, 158)',
+    });
+  }
   const expectedUrl = `ws://127.0.0.1:${wsPort}/`;
   const poseTopic = '/world/mock/dynamic_pose/info';
   const poses = Buffer.from(`pub,${poseTopic},gz.msgs.Pose_V,`);
@@ -84,6 +101,7 @@ try {
     assert.equal(await status.getAttribute('data-status'), name);
     assert.equal(await status.textContent(), text);
     assert.equal(await status.isVisible(), true);
+    await checkOverlay(true);
     await restoreAndWait();
     assert.equal(await status.textContent(), text);
     assert.equal(await page.locator('#scene canvas').count(), 0);
@@ -94,6 +112,7 @@ try {
       await active.close();
       await page.locator('#scene > div').waitFor({ state: 'detached' });
       assert.equal(await status.textContent(), 'stream stopped -- reconnecting...');
+      await checkOverlay(true);
       await page.clock.fastForward(1999);
       assert.equal(sockets.length, i);
       const dial = nextDial();
@@ -115,12 +134,14 @@ try {
     await exhaust('never-started', neverText);
   } else if (mode === 'timeout') {
     assert.equal(await status.textContent(), `Connecting to 127.0.0.1:${wsPort}…`);
+    await checkOverlay(false);
     await terminal('never-started', neverText);
   } else if (mode === 'auth') {
     await waitFor('auth-rejected', 6000);
     await restoreAndWait();
     assert.equal(await status.getAttribute('data-status'), 'auth-rejected');
     assert.equal(await status.textContent(), 'Authentication rejected');
+    await checkOverlay(true);
   } else {
     if (mode !== 'example') {
       for (let i = 0; i < 100 && await status.getAttribute('data-status') !== 'scene-ready'; i++) {
@@ -141,6 +162,25 @@ try {
       await page.clock.fastForward(5000);
       assert.equal(await status.getAttribute('data-status'), 'stalled');
       assert.equal(await status.textContent(), 'Gazebo stopped sending updates — waiting…');
+      const canvas = page.locator('#scene canvas');
+      await canvas.evaluate((element) => {
+        const events = [];
+        for (const type of ['pointerdown', 'pointermove', 'pointerup']) {
+          element.addEventListener(type, (event) => {
+            if (type !== 'pointermove' || event.buttons === 1) events.push(type);
+            element.dataset.drag = events.join(',');
+          }, true);
+        }
+      });
+      const box = await status.boundingBox();
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 30, y);
+      await page.mouse.up();
+      assert.equal(await canvas.getAttribute('data-drag'), 'pointerdown,pointermove,pointerup');
+      await checkOverlay(false);
       sendUpdate();
       await waitFor('scene-ready', 1000);
       assert.equal(await status.isHidden(), true);

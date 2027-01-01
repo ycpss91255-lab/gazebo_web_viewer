@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "npm run dev -w @gazebo-web-viewer/scene-only",
     "build": "npm run build -w @gazebo-web-viewer/scene-only",
-    "test": "node --test packages/gz-core/test/*.test.js"
+    "test": "node --test packages/gz-core/test/*.test.js apps/scene-only/test/*.test.js"
   },
   "dependencies": {
     "serve": "14.2.8",

@@ -9,8 +9,14 @@
     body { margin: 0; background: #20252b; color: #fff; font: 16px system-ui, sans-serif; }
     #scene { position: fixed; inset: 0; }
     #scene canvas { display: block; }
-    #status { position: fixed; top: 1rem; left: 1rem; max-width: calc(100% - 4rem);
-      padding: .65rem .9rem; border-radius: .4rem; background: #14181ef0; }
+    #status {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      pointer-events: none; text-align: center; white-space: pre-line;
+      width: max-content; max-width: 80vw; overflow-wrap: anywhere;
+      color: #8b949e; font-size: .95rem; padding: 1rem 1.5rem;
+      border-radius: .4rem; background: #14181ef0;
+    }
+    #status.error { color: #f85149; }
   </style>
 </head>
 <body>
