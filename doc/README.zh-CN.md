@@ -64,11 +64,12 @@ Gazebo 的 stream 启动钩子在后台使用主机网络和项目专属容器�
 
 | 环境变量 | 默认值 | 可用值 |
 | --- | --- | --- |
-| `GZ_WS_HOST` | `127.0.0.1` | WebSocket 主机名或 IPv4，字符 `A-Za-z0-9.-` |
-| `GZ_WS_PORT` | `9002` | 1–65535 的整数，无前导零 |
-| `GZ_WS_AUTH_KEY` | 空字符串 | 可选的服务器密钥，字符 `A-Za-z0-9._~-` |
-| `SERVE_PORT` | `5173` | 同上列端口格式，或 `tcp://<host>:<port>` |
-| `EXAMPLE_PORT` | `8080` | 嵌入式示例的 HTTP 端口 |
+| `GZ_WS_HOST` | `127.0.0.1` | WebSocket 主机名或 IPv4，字符 `A-Za-z0-9.-`。留空时使用默认值 |
+| `GZ_WS_PORT` | `9002` | 1–65535 的整数，无前导零。留空时使用默认值 |
+| `GZ_WS_AUTH_KEY` | 空字符串 | 可选的服务器密钥，字符 `A-Za-z0-9._~-`。最多 256 个字符 |
+| `SERVE_PORT` | `5173` | 仅用于运行时。同上列端口格式，或 `tcp://<host>:<port>` |
+| `EXAMPLE_PORT` | `8080` | 仅用于嵌入式示例的 HTTP 端口，运行时忽略此设置 |
+| `VIEWER_EXAMPLE` | `0` | 内部标志，示例镜像将其设为 `1` 以使用 `EXAMPLE_PORT` |
 | `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | 主机配置文件路径 |
 | `VIEWER_APP_DIR` | `/app` | 冒烟测试覆盖应用目录 |
 | `HOME` | `/home/user` | 基础镜像阶段设置的容器用户主目录 |

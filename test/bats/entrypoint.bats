@@ -10,7 +10,7 @@ setup() {
   printf '%s\n' '["__GZ_VIEWER_HOST__","__GZ_VIEWER_PORT__","__GZ_VIEWER_AUTH_KEY__"]' \
     > "$VIEWER_APP_DIR/templates/viewer.js.tmpl"
   bundle="$VIEWER_APP_DIR/dist/assets/viewer.js"
-  unset GZ_WS_HOST GZ_WS_PORT GZ_WS_AUTH_KEY SERVE_PORT
+  unset GZ_WS_HOST GZ_WS_PORT GZ_WS_AUTH_KEY SERVE_PORT VIEWER_EXAMPLE EXAMPLE_PORT
 }
 
 @test "rejects leading-zero WebSocket and serve ports" {
@@ -88,4 +88,55 @@ setup() {
     [ "$status" -eq 1 ]
     [[ "$output" == *"$scheme"* ]]
   done
+}
+
+@test "only the example uses EXAMPLE_PORT" {
+  export SERVE_PORT=5175 EXAMPLE_PORT=8081
+  run bash -c 'source "$1"; echo "$SERVE_PORT"' _ "$repo/script/entrypoint.sh"
+  [ "$output" = 5175 ]
+  export VIEWER_EXAMPLE=1
+  run bash -c 'source "$1"; echo "$SERVE_PORT"' _ "$repo/script/entrypoint.sh"
+  [ "$output" = 8081 ]
+  unset EXAMPLE_PORT
+  run bash -c 'source "$1"; echo "$SERVE_PORT"' _ "$repo/script/entrypoint.sh"
+  [ "$output" = 8080 ]
+}
+
+@test "empty WebSocket settings render the defaults" {
+  run env GZ_WS_HOST= GZ_WS_PORT= bash "$repo/script/entrypoint.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$bundle")" = '["127.0.0.1","9002",""]' ]
+}
+
+@test "auth keys accept 256 characters and reject 257" {
+  printf -v key '%0256d' 0
+  run env GZ_WS_AUTH_KEY="$key" bash "$repo/script/entrypoint.sh"
+  [ "$status" -eq 0 ]
+  run env GZ_WS_AUTH_KEY="${key}x" bash "$repo/script/entrypoint.sh"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *GZ_WS_AUTH_KEY* ]]
+}
+
+@test "deep paths serve the index with no-store" {
+  cd "$repo"
+  echo viewer > "$VIEWER_APP_DIR/dist/index.html"
+  node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import handler from 'serve-handler';
+import config from './config/serve.json' with { type: 'json' };
+
+config.public = process.env.VIEWER_APP_DIR + '/dist';
+const server = createServer((req, res) => handler(req, res, config));
+server.listen(0, '127.0.0.1', async () => {
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/a/b/c`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(await response.text(), 'viewer\n');
+  } finally {
+    server.close();
+  }
+});
+JS
 }
