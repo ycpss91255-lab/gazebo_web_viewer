@@ -55,8 +55,8 @@ function session(t) {
   }, (event) => events.push(event));
   const tick = (ms) => t.mock.timers.tick(ms);
   const last = () => events.at(-1);
-  function terminal(expected) {
-    tick(1);
+  function terminal(expected, remaining = 1) {
+    tick(remaining);
     assert.deepEqual(last(), expected);
     const count = events.length;
     for (const emit of attempts) {
@@ -94,13 +94,26 @@ test('five retries spaced by two seconds preserve the original startup deadline'
     attempts[i - 1]('scene-ready');
     emit('connected');
   }
-  emit('disconnected');
   tick(109999);
-  assert.equal(attempts.length, 6);
-  assert.equal(last().status, 'disconnected');
+  assert.equal(last().status, 'connected');
   terminal(never);
   assert.equal(attempts.length, 6);
 });
+
+for (const verdict of [never, ended]) {
+  test(`failing the fifth reconnect immediately latches ${verdict.status}`, (t) => {
+    const { tick, emit, last, terminal, attempts } = session(t);
+    if (verdict === ended) emit('scene-ready');
+    for (let i = 0; i < 5; i++) {
+      emit('disconnected');
+      assert.deepEqual(last(), { status: 'disconnected', message: 'stream stopped -- reconnecting...' });
+      tick(2000);
+    }
+    emit('error');
+    terminal(verdict, 0);
+    assert.equal(attempts.length, 6);
+  });
+}
 
 test('stall recovery cancels loss and the next stall gets a full 120 s', (t) => {
   const { tick, emit, last, terminal } = session(t);

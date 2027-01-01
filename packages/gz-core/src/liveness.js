@@ -54,12 +54,15 @@ export function runSession(open, publish) {
     publish(event);
   }
 
+  function giveUp() {
+    finish(seenScene
+      ? { status: 'ended', message: TERMINATED_TEXT }
+      : { status: 'never-started', message: NEVER_STARTED_TEXT });
+  }
+
   function armDeadline() {
     if (deadline !== undefined) return;
-    deadline = setTimeout(() => finish(seenScene
-      ? { status: 'ended', message: TERMINATED_TEXT }
-      : { status: 'never-started', message: NEVER_STARTED_TEXT }
-    ), seenScene ? TERMINAL_ESCALATION_MS : CONNECT_ESCALATION_MS);
+    deadline = setTimeout(giveUp, seenScene ? TERMINAL_ESCALATION_MS : CONNECT_ESCALATION_MS);
   }
 
   function dial() {
@@ -82,15 +85,12 @@ export function runSession(open, publish) {
           return finish(event);
         case 'error':
         case 'disconnected':
+          if (retries >= MAX_RECONNECTS) return giveUp();
           armDeadline();
           disconnect();
-          if (retries < MAX_RECONNECTS) {
-            retries++;
-            retry = setTimeout(dial, RECONNECT_DELAY_MS);
-            publish({ status: 'disconnected', message: 'stream stopped -- reconnecting...' });
-          } else {
-            publish({ status: 'disconnected', message: 'Reconnect attempts exhausted.' });
-          }
+          retries++;
+          retry = setTimeout(dial, RECONNECT_DELAY_MS);
+          publish({ status: 'disconnected', message: 'stream stopped -- reconnecting...' });
           return;
       }
       publish(event);
