@@ -72,7 +72,7 @@ and `ended` after fifteen (`packages/gz-core/src/index.js:45-53`,
 (`278038b:packages/stream-core/src/buildStreamConfig.js:48`,
 `278038b:apps/stream-only/index.html:33`). Gazebo receives scene, asset and
 pose data without a WebRTC audio track. The app mounts a scene and status
-display only (`README.md:16`, `apps/scene-only/index.html:17-19`).
+display only (`README.md:16`, [`apps/scene-only/index.html`:17-19](../../apps/scene-only/index.html#L17-L19)).
 
 ### #17 Resolution and frame rate
 
@@ -109,7 +109,7 @@ resolver, tests and lint command (`278038b:examples/embedded-site-demo/package.j
 `278038b:examples/embedded-site-demo/src/main.ts:6`).
 Gazebo imports the scene-only entry point directly, keeping connection
 logic in one place. The example still has build and boot checks
-(`examples/embedded-site-demo/index.html:27`, `Dockerfile:62-65`,
+([`examples/embedded-site-demo/index.html`:27](../../examples/embedded-site-demo/index.html#L27), `Dockerfile:62-65`,
 `.github/workflows/main.yaml:97`).
 
 ### #37 Client and browser restrictions
