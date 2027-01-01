@@ -116,3 +116,27 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *GZ_WS_AUTH_KEY* ]]
 }
+
+@test "deep paths serve the index with no-store" {
+  cd "$repo"
+  echo viewer > "$VIEWER_APP_DIR/dist/index.html"
+  node --input-type=module <<'JS'
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import handler from 'serve-handler';
+import config from './config/serve.json' with { type: 'json' };
+
+config.public = process.env.VIEWER_APP_DIR + '/dist';
+const server = createServer((req, res) => handler(req, res, config));
+server.listen(0, '127.0.0.1', async () => {
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/a/b/c`);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+    assert.equal(await response.text(), 'viewer\n');
+  } finally {
+    server.close();
+  }
+});
+JS
+}

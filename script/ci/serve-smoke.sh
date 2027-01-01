@@ -37,7 +37,13 @@ for (let attempt = 0; attempt < 30 && !response; attempt++) {
   if (!response) await setTimeout(250);
 }
 assert.ok(response?.ok, 'runtime did not serve the index');
-const bundlePath = (await response.text()).match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+assert.equal(response.headers.get('cache-control'), 'no-store');
+const index = await response.text();
+const deep = await fetch(origin + '/a/b/c', { redirect: 'manual' });
+assert.equal(deep.status, 200);
+assert.equal(deep.headers.get('cache-control'), 'no-store');
+assert.equal(await deep.text(), index);
+const bundlePath = index.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
 assert.ok(bundlePath, 'index did not reference a JS bundle');
 const bundle = await fetch(origin + bundlePath);
 assert.ok(bundle.ok);

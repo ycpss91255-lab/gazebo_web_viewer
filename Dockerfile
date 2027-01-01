@@ -95,6 +95,7 @@ COPY --from=test-tools-stage /opt/bats /opt/bats
 COPY --chmod=0755 script/entrypoint.sh /entrypoint.sh
 COPY script/entrypoint.sh script/read-host-config.mjs script/
 COPY script/ci script/ci
+COPY config/serve.json config/
 COPY test test
 COPY Dockerfile setup.toml README.md ./
 COPY doc/README.*.md doc/
