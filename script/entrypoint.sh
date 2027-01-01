@@ -14,7 +14,7 @@ viewer_render() {
   local LC_ALL=C
   local app_dir="${VIEWER_APP_DIR:-/app}"
   local host_config="${VIEWER_HOST_CONFIG:-/etc/host.yaml}"
-  local host="${GZ_WS_HOST-127.0.0.1}" port="${GZ_WS_PORT-9002}"
+  local host="${GZ_WS_HOST:-127.0.0.1}" port="${GZ_WS_PORT:-9002}"
   local auth="${GZ_WS_AUTH_KEY-}" host_override template output
   local -a templates
 

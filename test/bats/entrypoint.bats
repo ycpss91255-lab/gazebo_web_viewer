@@ -101,3 +101,9 @@ setup() {
   run bash -c 'source "$1"; echo "$SERVE_PORT"' _ "$repo/script/entrypoint.sh"
   [ "$output" = 8080 ]
 }
+
+@test "empty WebSocket settings render the defaults" {
+  run env GZ_WS_HOST= GZ_WS_PORT= bash "$repo/script/entrypoint.sh"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$bundle")" = '["127.0.0.1","9002",""]' ]
+}
