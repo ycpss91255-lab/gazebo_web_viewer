@@ -2,11 +2,11 @@ import { SceneManager } from 'gzweb';
 import { frameExampleWorld } from './example-camera.js';
 import { buildTarget, describeError, isAuthRejection } from './target.js';
 
-import { watchUpdates } from './liveness.js';
+import { runSession, watchUpdates } from './liveness.js';
 
 export { buildTarget, describeError };
 
-/** @typedef {'connecting' | 'connected' | 'scene-ready' | 'disconnected' | 'error' | 'stalled' | 'ended' | 'auth-rejected'} Status */
+/** @typedef {'connecting' | 'connected' | 'scene-ready' | 'disconnected' | 'error' | 'stalled' | 'ended' | 'never-started' | 'auth-rejected'} Status */
 /** @typedef {{ status: Status, message?: string }} StatusEvent */
 
 let nextId = 0;
@@ -20,6 +20,26 @@ export function connect(target, canvasEl) {
   const events = new EventTarget();
   /** @type {StatusEvent} */
   let current = { status: 'connecting' };
+  const dispose = runSession((receive) => openScene(target, canvasEl, receive), (event) => {
+    current = event;
+    events.dispatchEvent(new CustomEvent('status', { detail: event }));
+  });
+
+  return {
+    /** @param {(event: StatusEvent) => void} listener */
+    onStatus(listener) {
+      /** @param {Event} event */
+      const receive = (event) => listener(/** @type {CustomEvent<StatusEvent>} */ (event).detail);
+      events.addEventListener('status', receive);
+      listener(current);
+      return () => events.removeEventListener('status', receive);
+    },
+    dispose,
+  };
+}
+
+function openScene(target, canvasEl, receiveStatus) {
+  let current = 'connecting';
   let disposed = false;
   let started = false;
   let frame = 0;
@@ -33,8 +53,8 @@ export function connect(target, canvasEl) {
   /** @param {StatusEvent} event */
   function publish(event) {
     if (disposed) return;
-    current = event;
-    events.dispatchEvent(new CustomEvent('status', { detail: event }));
+    current = event.status;
+    receiveStatus(event);
   }
 
   const transport = manager.transport;
@@ -49,7 +69,7 @@ export function connect(target, canvasEl) {
       const receive = topic.cb;
       topic.cb = (message) => {
         receive(message);
-        if (ready) activity.update();
+        if (ready && !disposed) activity.update();
       };
     }
   }
@@ -72,7 +92,7 @@ export function connect(target, canvasEl) {
     } else if (status === 'error') {
       cancelAnimationFrame(frame);
       publish({ status, message: describeError(undefined) });
-    } else if (status === 'disconnected' && current.status !== 'error') {
+    } else if (status === 'disconnected' && current !== 'error') {
       cancelAnimationFrame(frame);
       publish({ status });
     }
@@ -87,7 +107,7 @@ export function connect(target, canvasEl) {
         const socket = transport.ws;
         const receive = socket.onmessage;
         socket.onmessage = async (event) => {
-          if (current.status === 'connecting' && event.data instanceof Blob && event.data.size === 7) {
+          if (current === 'connecting' && event.data instanceof Blob && event.data.size === 7) {
             if (await isAuthRejection(event.data)) {
               publish({ status: 'auth-rejected', message: 'Authentication rejected' });
               return;
@@ -103,27 +123,17 @@ export function connect(target, canvasEl) {
     }
   });
 
-  return {
-    /** @param {(event: StatusEvent) => void} listener */
-    onStatus(listener) {
-      /** @param {Event} event */
-      const receive = (event) => listener(/** @type {CustomEvent<StatusEvent>} */ (event).detail);
-      events.addEventListener('status', receive);
-      listener(current);
-      return () => events.removeEventListener('status', receive);
-    },
-    dispose() {
-      if (disposed) return;
-      disposed = true;
-      cancelAnimationFrame(frame);
-      activity.dispose();
-      resize.disconnect();
-      subscription.unsubscribe();
-      try {
-        manager.destroy();
-      } finally {
-        viewport.remove();
-      }
-    },
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    cancelAnimationFrame(frame);
+    activity.dispose();
+    resize.disconnect();
+    subscription.unsubscribe();
+    try {
+      manager.destroy();
+    } finally {
+      viewport.remove();
+    }
   };
 }
