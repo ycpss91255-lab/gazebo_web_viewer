@@ -1,5 +1,7 @@
 # R11 independent verification against the Isaac repos: Gazebo web viewer
 
+> The Gazebo viewer timings below describe the audited revision. Since #41, the [viewer](../../README.md) retries up to five times at two-second intervals and stops with a persistent message when the fifth retry fails or 120 seconds elapse without startup or recovery, whichever happens first.
+
 The reference for this check is the Isaac repos themselves (isaac, omniverse_web_viewer, isaac_physics_test), not the earlier parity spec. This file holds the part of the verdict about this repo plus the cross-repo summary. Evidence is in [`evidence/r11-claude/`](evidence/r11-claude/).
 
 ## Cross-repo summary (R11, Claude verifier)

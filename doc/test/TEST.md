@@ -60,6 +60,6 @@ All five originally flagged packages contribute code to the browser bundle, as c
 The deployment smoke, `bash script/ci/runtime_boot_smoke.sh`, creates an isolated base setup
 and checks the served index, environment, restart count, init parentage and SIGTERM.
 `docker build --target e2e-test .` runs the mocked handshake, checks production URL handling,
-exercises the 20-second handshake timeout, stall and wrong-key states, and asserts that the embedded example mounts its canvas
+uses the Playwright clock to check both 120-second deadlines, disconnects, all five retries, immediate terminal messages on exhaustion, stall recovery and wrong-key handling, and asserts that the embedded example mounts its canvas
 inside its panel. `docker build --target devel-test .` runs the shell suite under kcov with minimum line coverage of 85% for the entrypoint and 27% for CI scripts.
 For a visual change, attach the verified MP4 inline in the PR body.

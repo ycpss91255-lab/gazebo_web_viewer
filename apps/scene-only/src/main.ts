@@ -9,7 +9,7 @@ const target = import.meta.env.DEV
   : { host: '__GZ_VIEWER_HOST__', port: '__GZ_VIEWER_PORT__', authKey: '__GZ_VIEWER_AUTH_KEY__' };
 
 let stop = () => {};
-let retryDelay = 1000;
+let terminal = false;
 
 function show(status: string, message: string) {
   overlay.dataset.status = status;
@@ -18,50 +18,36 @@ function show(status: string, message: string) {
 }
 
 function start() {
-  let deadline: number;
-  let retry: number;
+  if (terminal) return;
   const connection = connect(target, viewport);
   const unsubscribe = connection.onStatus(({ status, message }) => {
     switch (status) {
       case 'connecting':
         show(status, `Connecting to ${target.host}:${target.port}…`);
-        deadline = window.setTimeout(() => reconnect('Timed out waiting for Gazebo'), 20000);
         break;
       case 'connected':
         show(status, 'Connected. Waiting for a scene…');
         break;
       case 'scene-ready':
-        clearTimeout(deadline);
-        retryDelay = 1000;
         show(status, 'Scene ready');
         break;
       case 'stalled':
         show(status, 'Gazebo stopped sending updates — waiting…');
         break;
       case 'ended':
-        reconnect('Gazebo stream ended', 'ended');
-        break;
+      case 'never-started':
       case 'auth-rejected':
-        stop();
+        terminal = true;
         show(status, message ?? 'Authentication rejected');
         break;
       case 'error':
       case 'disconnected':
-        reconnect(message ?? 'Disconnected from Gazebo');
+        show(status, message ?? 'Disconnected from Gazebo');
         break;
     }
   });
 
-  function reconnect(reason: string, status = 'disconnected') {
-    stop();
-    show(status, `${reason}. Retrying in ${retryDelay / 1000} s…`);
-    retry = window.setTimeout(start, retryDelay);
-    retryDelay = Math.min(16000, retryDelay * 2);
-  }
-
   stop = () => {
-    clearTimeout(deadline);
-    clearTimeout(retry);
     unsubscribe();
     connection.dispose();
   };

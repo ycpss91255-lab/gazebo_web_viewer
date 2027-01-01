@@ -1,5 +1,7 @@
 # Round 3 parity re-verification
 
+> The Gazebo viewer timings below describe the audited revision. Since #41, the [viewer](../../README.md) retries up to five times at two-second intervals and stops with a persistent message when the fifth retry fails or 120 seconds elapse without startup or recovery, whichever happens first.
+
 Verified fresh GitHub main clones. Gazebo `e82deb3460408fb18e9e7f0b0305d6219e1146f8`, MuJoCo `2b781b262c97f4aae993b41df4ee1becfab66789`, Gazebo Web Viewer `0bbd767f12ef21774587d0ec61a53e72687f10af`, MuJoCo Web Viewer `39f2769be1c8c7331d1a4681908d0f3e4b464fd5`. C and Cl mean the original Codex and Claude verdicts. Duplicate findings share a row. Log filenames refer to [retained logs](evidence/codex-rv/logs/) in the supplied scratch path. All four runtime images were built locally on AMD64. The live wrapper verification used the documented viewer image overrides.
 
 | Finding | Original verdict | Now | Evidence |

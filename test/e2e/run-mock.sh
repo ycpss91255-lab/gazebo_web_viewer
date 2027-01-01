@@ -26,6 +26,9 @@ JS
 )
 
 run_case scene /app
+run_case disconnect /app
+run_case exhausted /app
+run_case refused /app
 run_case timeout /app
 run_case auth /app
 run_case example /embedded

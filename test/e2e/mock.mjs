@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { setTimeout } from 'node:timers/promises';
+import { EventEmitter, once } from 'node:events';
 import { chromium } from 'playwright';
 
 const [servePort, wsPort, mode = 'scene'] = process.argv.slice(2);
@@ -22,16 +22,25 @@ try {
     message Publishers { repeated Publisher publisher = 1; }
     message Pose_V { repeated string pose = 1; }`);
   const sockets = [];
+  const requests = new EventEmitter();
+  const endedText = 'stream ended -- the source is gone. Reload once it is back.';
+  const neverText = 'no video from the source -- it never started. Check that it is running, then reload.';
+  const nextDial = () => once(requests, 'dial', { signal: AbortSignal.timeout(10000) });
+  let active;
   let sendUpdate;
-  if (mode === 'timeout') {
+  if (mode !== 'example') {
     const time = new Date('2026-01-01T00:00:00Z');
     await page.clock.install({ time });
     await page.clock.pauseAt(new Date(time.getTime() + 1000));
   }
   await page.routeWebSocket('**/*', (socket) => {
+    active = socket;
     sockets.push(socket.url());
     socket.onMessage((message) => {
-      if (mode === 'timeout') return;
+      if (mode === 'timeout' || mode === 'refused' || sockets.length > 1) {
+        requests.emit('dial');
+        return;
+      }
       const [op, topic, , key] = message.toString().split(',');
       if (op === 'auth' && key === 'wrong-key') socket.send(Buffer.from('invalid'));
       if (op === 'protos') socket.send(protos);
@@ -51,39 +60,97 @@ try {
       if (op === 'sub' && topic === poseTopic) sendUpdate = () => socket.send(poses);
     });
   });
+  const firstDial = mode === 'refused' ? nextDial() : undefined;
   await page.goto(`http://127.0.0.1:${servePort}/?host=invalid.example&port=1`);
   const waitFor = (name, timeout) => page.locator(`#status[data-status="${name}"]`)
     .waitFor({ state: 'attached', timeout });
-  if (mode === 'timeout') {
+  async function restoreAndWait() {
+    const before = sockets.length;
+    await page.clock.fastForward(240000);
+    assert.equal(sockets.length, before);
+    await page.evaluate(() => {
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    });
+    await page.clock.fastForward(240000);
+  }
+
+  async function terminal(name, text, remaining = 120000) {
+    if (remaining) {
+      await page.clock.fastForward(remaining - 1);
+      assert.notEqual(await status.getAttribute('data-status'), name);
+      await page.clock.fastForward(1);
+    }
+    assert.equal(await status.getAttribute('data-status'), name);
+    assert.equal(await status.textContent(), text);
+    assert.equal(await status.isVisible(), true);
+    await restoreAndWait();
+    assert.equal(await status.textContent(), text);
+    assert.equal(await page.locator('#scene canvas').count(), 0);
+  }
+
+  async function retry(count) {
+    for (let i = 1; i <= count; i++) {
+      await active.close();
+      await page.locator('#scene > div').waitFor({ state: 'detached' });
+      assert.equal(await status.textContent(), 'stream stopped -- reconnecting...');
+      await page.clock.fastForward(1999);
+      assert.equal(sockets.length, i);
+      const dial = nextDial();
+      await page.clock.fastForward(1);
+      await dial;
+      assert.equal(sockets.length, i + 1);
+    }
+  }
+
+  async function exhaust(name, text) {
+    await retry(5);
+    await active.close();
+    await page.locator('#scene > div').waitFor({ state: 'detached' });
+    await terminal(name, text, 0);
+  }
+
+  if (mode === 'refused') {
+    await firstDial;
+    await exhaust('never-started', neverText);
+  } else if (mode === 'timeout') {
     assert.equal(await status.textContent(), `Connecting to 127.0.0.1:${wsPort}…`);
-    await page.clock.fastForward(19999);
-    assert.equal(await status.getAttribute('data-status'), 'connecting');
-    await page.clock.fastForward(1);
-    assert.equal(await status.getAttribute('data-status'), 'disconnected', 'silent handshake must time out at 20 s');
-    assert.equal(await status.textContent(), 'Timed out waiting for Gazebo. Retrying in 1 s…');
+    await terminal('never-started', neverText);
   } else if (mode === 'auth') {
     await waitFor('auth-rejected', 6000);
-    assert.equal(await status.textContent(), 'Authentication rejected');
-    await setTimeout(21000);
+    await restoreAndWait();
     assert.equal(await status.getAttribute('data-status'), 'auth-rejected');
+    assert.equal(await status.textContent(), 'Authentication rejected');
   } else {
+    if (mode !== 'example') {
+      for (let i = 0; i < 100 && await status.getAttribute('data-status') !== 'scene-ready'; i++) {
+        await page.clock.fastForward(16);
+      }
+    }
     await waitFor('scene-ready', 10000);
     assert.equal(await status.isHidden(), true);
     await page.locator('#scene canvas').waitFor();
-    if (mode === 'example') {
+    if (mode === 'disconnect') {
+      await retry(1);
+      await terminal('ended', endedText, 118000);
+    } else if (mode === 'exhausted') {
+      await exhaust('ended', endedText);
+    } else if (mode === 'example') {
       assert.equal(await page.locator('#scene-panel #scene canvas').count(), 1);
     } else {
-      await waitFor('stalled', 6000);
+      await page.clock.fastForward(5000);
+      assert.equal(await status.getAttribute('data-status'), 'stalled');
       assert.equal(await status.textContent(), 'Gazebo stopped sending updates — waiting…');
       sendUpdate();
       await waitFor('scene-ready', 1000);
       assert.equal(await status.isHidden(), true);
-      await waitFor('ended', 16000);
-      assert.match(await status.textContent(), /^Gazebo stream ended\./);
-      await waitFor('scene-ready', 6000);
+      await page.clock.fastForward(5000);
+      assert.equal(await status.getAttribute('data-status'), 'stalled');
+      await terminal('ended', endedText);
     }
   }
-  assert.deepEqual(sockets, mode === 'scene' ? [expectedUrl, expectedUrl] : [expectedUrl]);
+  const count = { refused: 6, exhausted: 6, disconnect: 2 }[mode] ?? 1;
+  assert.deepEqual(sockets, Array(count).fill(expectedUrl));
   assert.deepEqual(failures, []);
   console.log(`Mock Gazebo browser test passed (${mode})`);
 } finally {

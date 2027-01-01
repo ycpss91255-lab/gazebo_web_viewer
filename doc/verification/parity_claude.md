@@ -1,5 +1,7 @@
 # Parity verification (claude): gazebo / mujoco / gazebo_web_viewer / mujoco_web_viewer vs isaac / owv
 
+> The Gazebo viewer timings below describe the audited revision. Since #41, the [viewer](../../README.md) retries up to five times at two-second intervals and stops with a persistent message when the fifth retry fails or 120 seconds elapse without startup or recovery, whichever happens first.
+
 Verifier: Claude (independent; did not build these repos). Date 2026-12-08.
 
 | Repo | Commit verified (fresh clone of main) |
