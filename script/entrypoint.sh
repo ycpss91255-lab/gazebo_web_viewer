@@ -30,7 +30,10 @@ viewer_render() {
   viewer_port_valid "$port" || viewer_fail GZ_WS_PORT
   [[ "$auth" =~ ^[A-Za-z0-9._~-]*$ ]] || viewer_fail GZ_WS_AUTH_KEY
 
-  export SERVE_PORT="${EXAMPLE_PORT-${SERVE_PORT-5173}}"
+  if [[ "${VIEWER_EXAMPLE:-0}" == 1 ]]; then
+    SERVE_PORT="${EXAMPLE_PORT-8080}"
+  fi
+  export SERVE_PORT="${SERVE_PORT-5173}"
   case "$SERVE_PORT" in
     unix:*) viewer_fail 'SERVE_PORT (unix: endpoints are unsupported)' ;;
     pipe:*) viewer_fail 'SERVE_PORT (pipe: endpoints are unsupported)' ;;

@@ -4,6 +4,7 @@ set -euo pipefail
 scripts="$(dirname "${BASH_SOURCE[0]}")"
 export SMOKE_PORT="$(node "$scripts/free_port.mjs")"
 export SERVE_PORT="tcp://127.0.0.1:$SMOKE_PORT"
+export EXAMPLE_PORT=invalid
 /usr/local/lib/base/entrypoint.sh sh -c \
   'exec node /app/node_modules/serve/build/main.js --config /app/serve.json --no-port-switching --listen "$SERVE_PORT" /app/dist' &
 server=$!

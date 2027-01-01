@@ -72,7 +72,7 @@ RUN rm -rf /app/dist /app/templates
 COPY --from=example-build --chown=${USER_NAME}:${USER_GROUP} /src/examples/embedded-site-demo/dist /app/dist
 COPY --from=example-build /src/example-templates /app/templates
 USER ${USER_NAME}
-ENV EXAMPLE_PORT=8080
+ENV VIEWER_EXAMPLE=1 EXAMPLE_PORT=8080
 EXPOSE 8080
 
 FROM ${BASE_IMAGE} AS kcov-builder

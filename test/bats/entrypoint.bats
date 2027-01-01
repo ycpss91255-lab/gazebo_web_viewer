@@ -10,7 +10,7 @@ setup() {
   printf '%s\n' '["__GZ_VIEWER_HOST__","__GZ_VIEWER_PORT__","__GZ_VIEWER_AUTH_KEY__"]' \
     > "$VIEWER_APP_DIR/templates/viewer.js.tmpl"
   bundle="$VIEWER_APP_DIR/dist/assets/viewer.js"
-  unset GZ_WS_HOST GZ_WS_PORT GZ_WS_AUTH_KEY SERVE_PORT
+  unset GZ_WS_HOST GZ_WS_PORT GZ_WS_AUTH_KEY SERVE_PORT VIEWER_EXAMPLE EXAMPLE_PORT
 }
 
 @test "rejects leading-zero WebSocket and serve ports" {
@@ -88,4 +88,16 @@ setup() {
     [ "$status" -eq 1 ]
     [[ "$output" == *"$scheme"* ]]
   done
+}
+
+@test "only the example uses EXAMPLE_PORT" {
+  export SERVE_PORT=5175 EXAMPLE_PORT=8081
+  run bash -c 'source "$1"; echo "$SERVE_PORT"' _ "$repo/script/entrypoint.sh"
+  [ "$output" = 5175 ]
+  export VIEWER_EXAMPLE=1
+  run bash -c 'source "$1"; echo "$SERVE_PORT"' _ "$repo/script/entrypoint.sh"
+  [ "$output" = 8081 ]
+  unset EXAMPLE_PORT
+  run bash -c 'source "$1"; echo "$SERVE_PORT"' _ "$repo/script/entrypoint.sh"
+  [ "$output" = 8080 ]
 }

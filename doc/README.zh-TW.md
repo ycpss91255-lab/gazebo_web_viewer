@@ -67,8 +67,9 @@ Gazebo 的 stream 啟動掛鉤會以背景模式、主機網路及專案專用�
 | `GZ_WS_HOST` | `127.0.0.1` | WebSocket 主機名稱或 IPv4，字元 `A-Za-z0-9.-` |
 | `GZ_WS_PORT` | `9002` | 1–65535 的整數，無前導零 |
 | `GZ_WS_AUTH_KEY` | 空字串 | 選用的伺服器金鑰，字元 `A-Za-z0-9._~-` |
-| `SERVE_PORT` | `5173` | 同上列連接埠格式，或 `tcp://<host>:<port>` |
-| `EXAMPLE_PORT` | `8080` | 嵌入式範例的 HTTP 埠 |
+| `SERVE_PORT` | `5173` | 僅用於執行階段。同上列連接埠格式，或 `tcp://<host>:<port>` |
+| `EXAMPLE_PORT` | `8080` | 僅用於嵌入式範例的 HTTP 埠，執行階段會忽略此設定 |
+| `VIEWER_EXAMPLE` | `0` | 內部旗標，範例映像將其設為 `1` 以使用 `EXAMPLE_PORT` |
 | `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | 主機設定檔路徑 |
 | `VIEWER_APP_DIR` | `/app` | 冒煙測試覆寫應用程式目錄 |
 | `HOME` | `/home/user` | 基礎映像階段設定的容器使用者家目錄 |

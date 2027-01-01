@@ -67,8 +67,9 @@ Gazebo の stream フックは、ホストネットワークとプロジェク�
 | `GZ_WS_HOST` | `127.0.0.1` | WebSocket のホスト名または IPv4 アドレス。文字は `A-Za-z0-9.-` |
 | `GZ_WS_PORT` | `9002` | 先頭にゼロが付かない 1–65535 の整数 |
 | `GZ_WS_AUTH_KEY` | 空文字列 | 任意のサーバー認証キー。文字は `A-Za-z0-9._~-` |
-| `SERVE_PORT` | `5173` | 上記と同じポート番号、または `tcp://<host>:<port>` |
-| `EXAMPLE_PORT` | `8080` | 埋め込み例の HTTP ポート |
+| `SERVE_PORT` | `5173` | ランタイム専用。上記と同じポート番号、または `tcp://<host>:<port>` |
+| `EXAMPLE_PORT` | `8080` | 埋め込み例専用の HTTP ポート。ランタイムでは無視 |
+| `VIEWER_EXAMPLE` | `0` | 埋め込み例のイメージが `EXAMPLE_PORT` を使うために `1` に設定する内部フラグ |
 | `VIEWER_HOST_CONFIG` | `/etc/host.yaml` | ホスト設定ファイルのパス |
 | `VIEWER_APP_DIR` | `/app` | スモークテスト用のアプリディレクトリ |
 | `HOME` | `/home/user` | ベースイメージのステージで設定するユーザーのホームディレクトリ |
